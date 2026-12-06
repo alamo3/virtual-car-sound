@@ -19,12 +19,16 @@ constexpr float EXHAUST_HZ = 82.f, PIPE_HZ = 290.f;
 constexpr float PULSE_GAIN[CYL] = {1.f, 0.74f, 0.92f, 0.7f, 0.97f, 0.76f, 0.9f, 0.72f};
 constexpr float PULSE_TIMING[CYL] = {0.f, 0.16f, -0.1f, 0.13f, 0.02f, -0.15f, 0.1f, -0.12f};
 constexpr float ROUGHNESS = 0.35f;
-constexpr float TRIM = 1.3f;              // level with the other native sounds (the phone's own V8 ran ~4 dB louder)
+constexpr float TRIM = 1.6f;              // level with the other native sounds (the phone's own V8 ran ~4 dB louder)
 // The phone's V8 ran its pulses far into its 'drive' saturation (several times past the knee,
 // even at a cruise -- nearly a hard clip) and its output into a tanh: heard as distortion at
 // high revs. DRIVE_IN feeds the drive stage a fraction of that (it still warms and thickens under
 // load), OUT_LEVEL keeps the output stage clear of its knee; the level is made up after.
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
+// Its brightness, now that the saturation and turbulence that used to make it are gone (without
+// them it sounded muffled): the body opens further, the pulses are a little narrower (more of the
+// engine's own upper harmonics), and a presence lift around 2.8 kHz that grows with load.
+constexpr float BODY_OPEN = 1.6f, PULSE_WIDTH = 0.3f, PRESENCE_HZ = 2800.f, PRESENCE_DB = 4.f, PRESENCE_LOAD_DB = 5.f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
@@ -50,7 +54,10 @@ public:
         for (int i = 0; i < frames; ++i) {
             rpm_ += (targetRpm - rpm_) * smooth_;
             load_ += (targetLoad - load_) * smooth_;
-            if ((counter_++ & 31) == 0) body_.lowPass(350.f + 2600.f * load_ + rpm_ * 0.25f, 0.7f, sr_);
+            if ((counter_++ & 31) == 0) {
+                body_.lowPass((350.f + 2600.f * load_ + rpm_ * 0.25f) * BODY_OPEN, 0.7f, sr_);
+                presence_.peak(PRESENCE_HZ, 0.8f, PRESENCE_DB + PRESENCE_LOAD_DB * load_, sr_);
+            }
 
             // turn the crank; fire each cylinder when its turn comes round (unevenly: cross-plane)
             const float firingHz = rpm_ / 60.f * CYL / 2.f;
@@ -65,7 +72,7 @@ public:
                 if (s.cut) a *= 0.05f;                                   // the rev limiter's fuel cut
                 pulseAmp_ = a;
                 pulseT_ = 0.f;
-                pulseW_ = clampf(0.5f / firingHz, 0.0012f, 0.006f);      // wide and soft at low revs
+                pulseW_ = clampf(PULSE_WIDTH / firingHz, 0.0009f, 0.0045f);  // wide and soft at low revs
             }
             float e = pulseT_ < pulseW_ ? pulseAmp_ * std::sin(kPi * pulseT_ / pulseW_) : 0.f;
             pulseT_ += dt;
@@ -78,11 +85,12 @@ public:
             const float dc = y - dcX_ + 0.995f * dcY_;                   // no DC offset
             dcX_ = y;
             dcY_ = dc;
+            const float bright = presence_.process(dc);
             if (cut_ > 0.f) cut_ -= dt;
 
             // louder with load, but less steeply than the phone's (its saturation used to hold the
             // top back; without it, a hard pull would jump ~16 dB over a cruise)
-            const float v = safeClip(dc * OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f, 1.f) * TRIM;
+            const float v = safeClip(bright * OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f, 1.f) * TRIM;
             out[i] = v;
             outR[i] = v;
         }
@@ -90,7 +98,7 @@ public:
 
 private:
     Noise noise_;
-    Biq body_, exhaust_, pipe_;
+    Biq body_, exhaust_, pipe_, presence_;
     float smooth_;
     float rpm_ = IDLE, load_ = 0.f;
     double crank_ = 0.0, nextFire_ = 1.0;
