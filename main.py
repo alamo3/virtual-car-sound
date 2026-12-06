@@ -763,7 +763,7 @@ class Settings:
     idle_hum: float = 0.0          # level kept at a standstill after the fade (0 = silent)
     volume: float = 1.0            # master volume (the phone app's slider)
     # --native-sound: the native engine's own sound and gearbox (not the Python voices')
-    native_sound: str = "Flat-6"
+    native_sound: str = "V8"
     native_gears: bool = True
 
 
@@ -1348,6 +1348,7 @@ def run_data_only(args, settings, link, native=None):
         native.log = log
         engine.native = native
         voices = list(native_sound.SOUNDS)        # what the phone can pick from
+        settings.native_sound = native_sound.ALIASES.get(settings.native_sound, settings.native_sound)
         if settings.native_sound not in native_sound.SOUNDS:
             settings.native_sound = native_sound.DEFAULT_SOUND
         native.start()

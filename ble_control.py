@@ -14,7 +14,7 @@ scans for the service, connects and talks over three characteristics:
              testdrive start|stop  with --native-sound: a scripted drive (0-100-0 km/h)
              gearshifts 0|1        with --native-sound: the native engine's gearbox
              rev <0..1>|off        with --native-sound: rev in place (the app's Rev slider)
-           (with --native-sound, "voice" picks one of the native sounds: Flat-6, Hypercar,
+           (with --native-sound, "voice" picks one of the native sounds: V8, Hypercar,
            Turbofan, Warp bubble)
   STATUS   read + notify, JSON, about once a second:
              {"v": voice, "vol": volume, "kmh": speed, "info": engine line,
@@ -243,6 +243,9 @@ class ControlServer:
                 return None
             s.native_gears = arg.strip() in ("1", "true", "on")
         elif cmd == "voice":
+            if getattr(self.engine, "native", None) is not None:
+                import native_sound
+                arg = native_sound.ALIASES.get(arg, arg)     # an older app's "Flat-6": the V8 now
             if arg not in self.voices:
                 return f"unknown voice {arg!r}"
             if getattr(self.engine, "native", None) is not None:

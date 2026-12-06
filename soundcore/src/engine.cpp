@@ -89,7 +89,7 @@ Engine::Engine(int sampleRate, const std::string& effectsDir)
     minVal_.reset(new float[la_]()); minIdx_.reset(new long long[la_]());
     avgBuf_.reset(new float[la_]); std::fill(avgBuf_.get(), avgBuf_.get() + la_, 1.f);
     avgSum_ = la_;
-    setSound(Sound::FLAT6);
+    setSound(Sound::V8);
 }
 
 Engine::~Engine() = default;
@@ -178,9 +178,18 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     }
 
     LayeredVoice& v = *voices_[(int)sound_];
-    v.volume = vol * cruiseGain_;
+    v.volume = vol;
     v.set(st, in.hasPedal ? pedal : st.throttle, in.accel, (float)std::abs(in.motorRpm));
     v.render(l, r, frames);
+    // the settle after the voice, not through its volume: a voice that saturates on its way out
+    // (the V8) would squash a lower volume back up. Glided across the block.
+    if (cruiseGain_ < 0.9999f || settlePrev_ < 0.9999f) {
+        for (int n = 0; n < frames; ++n) {
+            float g = settlePrev_ + (cruiseGain_ - settlePrev_) * (n + 1) / frames;
+            l[n] *= g; r[n] *= g;
+        }
+    }
+    settlePrev_ = cruiseGain_;
 
     // the rev limiter: engines chop on its fuel cuts themselves; the others stutter with it
     float cutTarget = (!si.isEngine && si.hasGears && st.cut) ? LIMITER_CUT_LEVEL : 1.f;

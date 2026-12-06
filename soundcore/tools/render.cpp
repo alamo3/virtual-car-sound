@@ -1,7 +1,7 @@
 // Renders a sound over the standard test drive (or the in-app test drive) to a 16-bit WAV and
 // reports its levels and how much faster than real time it ran.
 //
-//   sc_render <flat6|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]
+//   sc_render <v8|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -26,9 +26,9 @@ static void writeWav(const char* path, const std::vector<float>& x, int sr) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::fprintf(stderr, "usage: %s <flat6|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]\n", argv[0]); return 2; }
+    if (argc < 3) { std::fprintf(stderr, "usage: %s <v8|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]\n", argv[0]); return 2; }
     std::string name = argv[1];
-    Sound s = name == "hypercar" ? Sound::HYPERCAR : name == "turbofan" ? Sound::TURBOFAN : name == "warp" ? Sound::WARP : Sound::FLAT6;
+    Sound s = name == "hypercar" ? Sound::HYPERCAR : name == "turbofan" ? Sound::TURBOFAN : name == "warp" ? Sound::WARP : Sound::V8;
     std::string fx = argc > 3 && argv[3][0] != '-' ? argv[3] : "";
     bool testDrive = argc > 3 && std::strcmp(argv[argc - 1], "--testdrive") == 0;
     const int sr = 48000, frames = 256;

@@ -88,7 +88,7 @@ private:
     void limit(float* l, float* r, int frames);
 
     int sr_;
-    Sound sound_ = Sound::FLAT6;
+    Sound sound_ = Sound::V8;
     std::unique_ptr<LayeredVoice> voices_[4];
     Effects effects_;
     Tires tires_;
@@ -113,7 +113,7 @@ private:
     Readout readout_;
     // cruise settle
     bool cruiseSettle_ = true;
-    float cruisePedal_ = 0, steadyT_ = 0, idleT_ = 0, cruiseGain_ = 1, life_ = 0;
+    float cruisePedal_ = 0, steadyT_ = 0, idleT_ = 0, cruiseGain_ = 1, settlePrev_ = 1, life_ = 0;
     Wander lifeLoad_, lifeRpm_;
 };
 

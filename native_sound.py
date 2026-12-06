@@ -24,8 +24,10 @@ EFFECTS = HERE / "soundcore" / "effects"
 SOCKET = "/tmp/vcs-sound.sock"
 
 # the native sounds, as the phone app and settings name them -> the player's names
-SOUNDS = {"Flat-6": "flat6", "Hypercar": "hypercar", "Turbofan": "turbofan", "Warp bubble": "warp"}
-DEFAULT_SOUND = "Flat-6"
+SOUNDS = {"V8": "v8", "Hypercar": "hypercar", "Turbofan": "turbofan", "Warp bubble": "warp"}
+DEFAULT_SOUND = "V8"
+# the V8 took the Flat-6's place: its old name (a saved setting, an older app) means the V8
+ALIASES = {"Flat-6": "V8"}
 
 
 def usb_card() -> str | None:

@@ -168,7 +168,7 @@ static void speedTrackerIsSmooth() {
 // cruise settle: a steady cruise eases the engine down ~6 dB; a press brings it straight back
 static void cruiseSettles() {
     auto run = [](bool on, std::vector<float>& level) {
-        Engine e(48000); e.setSound(Sound::FLAT6); e.skipChime(); e.setCruiseSettle(on);
+        Engine e(48000); e.setSound(Sound::V8); e.skipChime(); e.setCruiseSettle(on);
         std::vector<float> l(256), r(256);
         float v = 25.f;                                     // 90 km/h
         for (int b = 0; b < 3300; ++b) {                    // 16 s cruise, then a press at 16 s

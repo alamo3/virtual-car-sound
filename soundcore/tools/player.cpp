@@ -2,7 +2,7 @@
 // a soundbar's USB input), fed by the Python process that reads the car.
 //
 //   sc_player [--socket /tmp/vcs-sound.sock] [--device default] [--effects DIR]
-//             [--sound flat6|hypercar|turbofan|warp] [--period 512] [--periods 3]
+//             [--sound v8|hypercar|turbofan|warp] [--period 512] [--periods 3]
 //
 // On the socket (UNIX datagrams) it takes
 //   - the car's data: the same 10-byte packet the Pi sends the phone over Bluetooth
@@ -41,7 +41,8 @@ static volatile sig_atomic_t g_stop = 0;
 static void onSignal(int) { g_stop = 1; }
 
 static bool soundByName(const std::string& n, Sound& out) {
-    if (n == "flat6" || n == "Flat-6") { out = Sound::FLAT6; return true; }
+    // the V8 took the Flat-6's place: its old names still pick it
+    if (n == "v8" || n == "V8" || n == "V8 burble" || n == "flat6" || n == "Flat-6") { out = Sound::V8; return true; }
     if (n == "hypercar" || n == "Hypercar") { out = Sound::HYPERCAR; return true; }
     if (n == "turbofan" || n == "Turbofan") { out = Sound::TURBOFAN; return true; }
     if (n == "warp" || n == "Warp bubble") { out = Sound::WARP; return true; }
@@ -148,7 +149,7 @@ static snd_pcm_t* openPcm(const std::string& dev, unsigned& rate, snd_pcm_uframe
 }
 
 int main(int argc, char** argv) {
-    std::string sockPath = "/tmp/vcs-sound.sock", dev = "default", fx, soundName = "flat6";
+    std::string sockPath = "/tmp/vcs-sound.sock", dev = "default", fx, soundName = "v8";
     snd_pcm_uframes_t period = 512;     // ~11 ms a period, 3 of them: ~32 ms of buffer, safe on a Pi
     unsigned periods = 3;
     for (int i = 1; i + 1 < argc; i += 2) {

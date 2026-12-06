@@ -1,6 +1,6 @@
 // The layered voices: several layers, each following its own control (gearbox revs and load,
-// pedal, acceleration, speed, the car's own motor rpm). Ports of Open Blue's Flat6Voice,
-// HypercarVoice, JetVoice and WarpVoice.
+// pedal, acceleration, speed, the car's own motor rpm). The V8 is Open Blue's piston V8
+// (EngineVoice.kt); the others are ports of its HypercarVoice, JetVoice and WarpVoice.
 #pragma once
 
 #include <memory>
@@ -9,7 +9,8 @@
 
 namespace sc {
 
-enum class Sound { FLAT6, HYPERCAR, TURBOFAN, WARP };
+// V8 took the Flat-6's place (slot 0): hosts that still say "Flat-6" get the V8
+enum class Sound { V8, HYPERCAR, TURBOFAN, WARP };
 
 struct SoundInfo {
     const char* name;
