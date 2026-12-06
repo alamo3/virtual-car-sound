@@ -26,6 +26,7 @@ constexpr float TRIM = 1.3f;              // level with the other native sounds 
 // high revs. DRIVE_IN feeds the drive stage a fraction of that (it still warms and thickens under
 // load), OUT_LEVEL keeps the output stage clear of its knee; the level is made up after.
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
+constexpr float TURBULENCE = 0.12f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
@@ -44,7 +45,9 @@ public:
         if (!has_) { std::fill(out, out + frames, 0.f); std::fill(outR, outR + frames, 0.f); return; }
         const EngineState& s = st_;
         const float targetRpm = std::max(s.rpm, IDLE * 0.9f), targetLoad = clamp01(s.load);
-        if (shiftsSeen_ >= 0 && s.shifts > shiftsSeen_) { cut_ = 0.05f; popEnv_ = 0.7f; }   // ignition cut on the upshift
+        // ignition cut on the upshift (no pop with it: a burst of noise on every upshift; the shift
+        // sound marks the hard ones)
+        if (shiftsSeen_ >= 0 && s.shifts > shiftsSeen_) cut_ = 0.05f;
         shiftsSeen_ = s.shifts;
         if (liftOffsSeen_ >= 0 && s.liftOffs > liftOffsSeen_) crackleFor_ = 1.1f;            // pops after a hard lift
         liftOffsSeen_ = s.liftOffs;
@@ -75,7 +78,9 @@ public:
             pulseT_ += dt;
             const float white = noise_.white();
             noiseEnv_ *= noiseDecay_;
-            const float x = e + white * noiseEnv_ * 0.35f;              // turbulence: into the exhaust, not over it
+            // turbulence: into the exhaust, not over it -- and a touch of it (the phone's 0.35 was heard
+            // as broadband noise under load)
+            const float x = e + white * noiseEnv_ * TURBULENCE;
 
             float y = body_.process(x) * 1.1f + exhaust_.process(x) * 6.f + pipe_.process(x) * 2.2f;
 
@@ -85,7 +90,7 @@ public:
                 if (noise_.white() * 0.5f + 0.5f < 22.f * crackleFor_ / sr_) popEnv_ = 0.4f + (noise_.white() * 0.5f + 0.5f) * 0.6f;
             }
             if (popEnv_ > 0.001f) {
-                y += popTone_.process(white * popEnv_) * 5.f + white * popEnv_ * 0.25f;
+                y += popTone_.process(white * popEnv_) * 5.f;            // (no raw white noise: heard as a hiss burst)
                 popEnv_ *= popDecay_;
             } else {
                 popTone_.process(0.f);
