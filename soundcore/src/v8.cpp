@@ -28,10 +28,22 @@ constexpr float ROUGHNESS = 0.3f;                 // firing-to-firing variation 
 // fraction of the firing interval; more at idle), its pulse a little wider or narrower
 // (SHAPE_JITTER), and the engine's strength wanders slowly (DRIFT, at a couple of hertz: the
 // lumpiness of an idle). Without it the pulse train is perfectly regular -- a synthesizer.
-constexpr float JITTER = 0.0f, SHAPE_JITTER = 0.0f, DRIFT = 0.0f, DRIFT_HZ = 2.5f;
-// The blowdown is turbulent: a little rough texture inside each pulse, starting and stopping with
-// it (never on its own between firings), through the same pipes. A fraction of the pulse.
-constexpr float TURBULENCE = 0.0f, TURB_HZ = 1400.f;
+constexpr float JITTER = 0.025f, SHAPE_JITTER = 0.12f, DRIFT = 0.12f, DRIFT_HZ = 2.5f;
+// Each firing's pulse has two parts. The blowdown: when the exhaust valve opens, the gas rushes
+// out in a sharp spike whose length is set by the gas, not the revs (SPIKE_TAU, in seconds;
+// sharper under load). Then the displacement: the piston pushes the rest out over its stroke, a
+// broad hump that does scale with the revs (from HUMP_START for HUMP_WIDTH of the firing
+// interval). With one pulse shape that stretched with the revs, the whole spectrum slid up and
+// down with the pitch, like a sample played faster -- a synthesizer's tell. PULSE_MODE 0 keeps that
+// old single pulse.
+constexpr int PULSE_MODE = 0;
+constexpr float SPIKE_TAU_IDLE = 0.0012f, SPIKE_TAU_LOAD = 0.00025f, SPIKE = 1.f, SPIKE_LOAD = 1.2f;
+constexpr float LOAD_FLOOR = 0.45f;                // its strength off the throttle, of a full pull
+constexpr float HUMP = 0.12f, HUMP_START = 0.06f, HUMP_WIDTH = 0.55f;
+// The intake: each cylinder drawing in air is a suction pulse into the airbox (a Helmholtz
+// resonance) and its runner, heard as a roar that comes with the throttle. Through neither the
+// exhaust pipes nor their response; the same in both channels.
+constexpr float INTAKE = 0.0f, AIRBOX_HZ = 145.f, RUNNER_HZ = 430.f;
 // the pulse: rises smoothly in TAU, blows down over a few; TAU as a fraction of the firing interval
 // (shorter under load: a sharper, brighter bark), within limits in seconds
 constexpr float TAU_IDLE = 0.2f, TAU_LOAD = 0.065f, TAU_MIN = 0.0003f, TAU_MAX = 0.0018f;
@@ -48,7 +60,7 @@ constexpr float RADIATION = 0.5f;                 // the open end radiates highs
 constexpr float SPREAD = 0.45f;                   // how much of each side's exhaust reaches the other
 constexpr float PIPE_GAIN = 1.5f;                 // the pipes' output into the drive stage
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
-constexpr float TRIM = 5.4f;
+constexpr float TRIM = PULSE_MODE == 0 ? 5.4f : 2.4f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
@@ -56,11 +68,12 @@ public:
     static constexpr float IDLE = 700.f, REDLINE = 6800.f;
 
     explicit V8Voice(int sr)
-        : LayeredVoice(sr), noise_(7), turbNoise_(11), smooth_(1.f - std::exp(-1.f / (sr * 0.015f))),
+        : LayeredVoice(sr), noise_(7), smooth_(1.f - std::exp(-1.f / (sr * 0.015f))),
           driftK_(1.f - std::exp(-2.f * kPi * DRIFT_HZ / sr)),
           headers_(CYL, Pipe(sr, 1.2f / GAS_C_COLD)), tails_(2, Pipe(sr, 3.f / GAS_C_COLD)),
           conv_(exhaustResponse(sr)) {
-        turbBp_.bandPass(TURB_HZ, 0.6f, sr);
+        airbox_.bandPass(AIRBOX_HZ, 1.4f, sr);
+        runner_.bandPass(RUNNER_HZ, 2.5f, sr);
     }
 
     void render(float* out, float* outR, int frames) override {
@@ -86,27 +99,41 @@ public:
                           + noise_.gauss() * 0.577f * JITTER * (1.f - 0.5f * load_);
                 float a = PULSE_GAIN[c] * (1.f + noise_.white() * 0.5f * ROUGHNESS * (0.6f + load_));
                 a *= 1.f + drift_ * DRIFT * (1.f - 0.5f * load_);
-                a *= 0.2f + 0.8f * load_;
+                a *= PULSE_MODE == 0 ? 0.2f + 0.8f * load_ : LOAD_FLOOR + (1.f - LOAD_FLOOR) * load_;
                 if (cut_ > 0.f) a *= 0.35f;
                 if (s.cut) a *= 0.05f;                                   // the rev limiter's fuel cut
-                const float tau = clampf(lerp(TAU_IDLE, TAU_LOAD, load_) / firingHz, TAU_MIN, TAU_MAX)
-                                * (1.f + noise_.white() * SHAPE_JITTER);
-                pulse_[c] = {0.f, tau, a};
+                const float shape = 1.f + noise_.white() * SHAPE_JITTER;
+                const float period = 1.f / firingHz;
+                if (PULSE_MODE == 0) {
+                    const float tau = clampf(lerp(TAU_IDLE, TAU_LOAD, load_) * period, TAU_MIN, TAU_MAX) * shape;
+                    pulse_[c] = {0.f, tau, 0.f, 0.f, a, tau * 7.f};
+                } else {
+                    const float tau = lerp(SPIKE_TAU_IDLE, SPIKE_TAU_LOAD, std::sqrt(load_)) * shape;
+                    const float h0 = HUMP_START * period, hw = HUMP_WIDTH * period * shape;
+                    pulse_[c] = {0.f, tau, h0, hw, a, std::max(tau * 7.f, h0 + hw)};
+                }
+                // the intake: this firing's partner draws in air, half a firing later
+                intake_ = {-0.5f * period, 0.f, 0.f, 0.55f * period, a * (0.4f + 0.6f * load_), 0.f};
             }
 
             // the slow wander: smoothed noise, about unit spread
             driftLp_ += (noise_.gauss() - driftLp_) * driftK_;
             drift_ += (driftLp_ * 120.f - drift_) * driftK_;
-            const float turb = TURBULENCE > 0.f ? turbBp_.process(turbNoise_.white()) : 0.f;
 
             // each header gets its own cylinder's pulse; the collectors sum each bank's
             float bank[2] = {0.f, 0.f};
             for (int c = 0; c < CYL; ++c) {
                 Pulse& p = pulse_[c];
                 float x = 0.f;
-                if (p.t < p.tau * 7.f) {                                 // (t/tau * e^(1 - t/tau))^2
-                    const float u = p.t / p.tau, e = u * std::exp(1.f - u);
-                    x = p.amp * e * e * (1.f + TURBULENCE * turb);
+                if (p.t < p.len) {
+                    float v = 0.f;
+                    if (p.t < p.tau * 7.f) {                             // (t/tau * e^(1 - t/tau))^2
+                        const float u = p.t / p.tau, e = u * std::exp(1.f - u);
+                        v = (PULSE_MODE == 0 ? 1.f : SPIKE * (1.f + SPIKE_LOAD * load_)) * e * e;
+                    }
+                    if (p.hw > 0.f && p.t >= p.h0 && p.t < p.h0 + p.hw)  // the displacement hump
+                        v += HUMP * std::sin(kPi * (p.t - p.h0) / p.hw);
+                    x = p.amp * v;
                     p.t += dt;
                 }
                 bank[(c & 1) ? 1 : 0] += headers_[c].process(x);        // cylinders 1,3,5,7: left
@@ -124,16 +151,26 @@ public:
                 side[b] = dc;
             }
             conv_.process(side[0], side[1], side[0], side[1]);          // the muffler, road, body
+
+            float in = 0.f;                                              // the intake
+            if (INTAKE > 0.f) {
+                Pulse& q = intake_;
+                float x = 0.f;
+                if (q.t >= 0.f && q.t < q.hw) x = -q.amp * std::sin(kPi * q.t / q.hw);
+                q.t += dt;
+                in = (airbox_.process(x) + 0.6f * runner_.process(x)) * INTAKE * load_ * load_;
+            }
             if (cut_ > 0.f) cut_ -= dt;
 
             const float g = OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f / (1.f + SPREAD);
-            out[i] = safeClip((side[0] + SPREAD * side[1]) * g, 1.f) * TRIM;
-            outR[i] = safeClip((side[1] + SPREAD * side[0]) * g, 1.f) * TRIM;
+            out[i] = safeClip((side[0] + SPREAD * side[1] + in) * g, 1.f) * TRIM;
+            outR[i] = safeClip((side[1] + SPREAD * side[0] + in) * g, 1.f) * TRIM;
         }
     }
 
 private:
-    struct Pulse { float t = 1.f, tau = 0.001f, amp = 0.f; };
+    // a pulse: time since it began, the spike's tau, the hump's start and width, strength, length
+    struct Pulse { float t = 1.f, tau = 0.001f, h0 = 0.f, hw = 0.f, amp = 0.f, len = 0.f; };
 
     // the pipes' lengths in samples follow the gas's temperature (hotter under load: faster)
     void tune() {
@@ -143,13 +180,13 @@ private:
         for (int b = 0; b < 2; ++b) tails_[b].set(TAIL_M[b] / c * sr_, TAIL_FEEDBACK, TAIL_DAMP_HZ, sr_);
     }
 
-    Noise noise_, turbNoise_;
+    Noise noise_;
     float smooth_, driftK_;
     float driftLp_ = 0.f, drift_ = 0.f;
-    Biq turbBp_;
     std::vector<Pipe> headers_, tails_;
     Convolver conv_;
-    Pulse pulse_[CYL];
+    Pulse pulse_[CYL], intake_;
+    Biq airbox_, runner_;
     float rpm_ = IDLE, load_ = 0.f;
     double crank_ = 0.0, nextFire_ = 1.0;
     long long fired_ = 0;
