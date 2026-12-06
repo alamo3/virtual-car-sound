@@ -1,6 +1,6 @@
 // Flat-6: a layered boxer six (port of Open Blue's Flat6Voice.kt). Each firing strikes its
 // bank's formant resonators (the right bank tuned and weighted apart: the boxer's rasp), through
-// pipes and a muffler that opens with load; intake howl, mechanical detail, overrun crackle;
+// pipes and a muffler that opens with load; intake howl (muffled alike), overrun crackle;
 // the gearbox's torque handover and limiter cuts drop the firing out.
 #include <algorithm>
 #include <cmath>
@@ -26,7 +26,8 @@ constexpr float F_HI[4] = {1.00f, 0.85f, 0.50f, 0.14f};
 constexpr float FIRE_JITTER = 0.006f, ATTACK_SEC = 0.0006f, MUFFLE_LO = 2000.f, MUFFLE_HI = 5000.f;
 constexpr float RIGHT_TUNE = 1.10f, WEAK_LOW = 0.66f, WEAK_HIGH = 0.86f;
 constexpr float TRIM = 5.7f, POP_SEC = 0.03f;
-constexpr float RASP = 0.06f;            // the turbulent rasp on each pulse, at full load
+constexpr float RASP = 0.02f;            // the turbulent rasp on each pulse, at full load (0.06 was heard as static)
+constexpr float INTAKE = 0.22f;          // the intake roar at full load and revs (0.55 was heard as static)
 }  // namespace
 
 class Flat6Voice : public LayeredVoice {
@@ -75,8 +76,8 @@ public:
         float lvlTarget = (0.45f + 0.55f * std::pow(load, 1.3f)) * (0.55f + 0.45f * rpmN) * (1.f - overrun) +
                           0.10f * overrun * (0.4f + 0.6f * rpmN);
         intakeBp_.bandPass(lerp(700.f, 2600.f, rpmN), 1.1f, sr_);
-        float intakeTarget = std::pow(load, 1.4f) * (0.25f + 0.75f * std::pow(rpmN, 1.3f)) * 0.55f;
-        tickBp_.bandPass(5200.f, 2.f, sr_);
+        float intakeTarget = std::pow(load, 1.4f) * (0.25f + 0.75f * std::pow(rpmN, 1.3f)) * INTAKE;
+        intakeLp_.lowPass(mute, 0.7f, sr_);                   // the intake, muffled like the exhaust
         float pulseTau = std::max(0.25f / fireHz, 0.0006f);
 
         if (liftOffsSeen_ >= 0 && s.liftOffs != liftOffsSeen_) crackleLeft_ = 1.6f;   // crackle after a hard lift
@@ -117,13 +118,11 @@ public:
             float lv = level_.next(lvlTarget);
             l *= lv; r *= lv;
             // intake
-            float roar = intakeBp_.process(pink_.next()) * (0.45f + 0.55f * pulseEnv) * intakeLevel_.next(intakeTarget);
+            float roar = intakeLp_.process(intakeBp_.process(pink_.next())) * (0.45f + 0.55f * pulseEnv) * intakeLevel_.next(intakeTarget);
             l += roar * 0.5f; r += roar * 0.5f;
-            // mechanical: valvetrain tick on each pulse. (A pure 'timing chain' tone at 21x the
-            // revs used to sit here: at a cruise it stood ~4 dB over the engine's own harmonics
-            // around it -- heard as an electric-motor whine. A real chain is texture, not a tone.)
-            float mech = tickBp_.process(noise_.gauss()) * pulseEnv * pulseEnv * pulseEnv * 0.05f * (0.2f + rpmN);
-            l += mech * 0.5f; r += mech * 0.5f;
+            // (No valvetrain tick: a 5.2 kHz noise burst on every pulse, added after the muffler,
+            // it was heard as static over the engine. A pure 'timing chain' tone went before it,
+            // heard as an electric-motor whine.)
             // overrun crackle
             if (popRate > 0.f && noise_.chance(popRate / sr_)) {
                 for (int k = 0; k < 6; ++k) if (popPos_[k] < 0) { popPos_[k] = 0; popGain_[k] = noise_.uniform(0.4f, 1.f) * 0.35f; break; }
@@ -155,7 +154,7 @@ private:
     Resonator res_[2][4];
     float attack_[2] = {0, 0};
     float attackK_;
-    Biq grit_, tailpipe_[2], header_[2], muffler_[2], intakeBp_, tickBp_, shelf_[2], hp_[2];
+    Biq grit_, tailpipe_[2], header_[2], muffler_[2], intakeBp_, intakeLp_, shelf_[2], hp_[2];
     Smooth level_, intakeLevel_;
     double firePhase_ = 0, popPan_ = 0, fireAt_ = 1.0;
     long long firing_ = 0;
