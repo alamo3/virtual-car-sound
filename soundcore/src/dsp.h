@@ -81,6 +81,11 @@ inline double blep(double t, double dt) {
 inline float saw(double t, double dt) { return (float)(2 * t - 1 - blep(t, dt)); }
 
 inline float softClip(float x, float drive) { return std::tanh(x * drive) / drive; }
+// A voice's output clipper with headroom: the same gain for ordinary levels, but it only starts
+// bending at 1/headroom times the level softClip would -- a safety net for the odd peak, not part
+// of the sound. (Voices running into their clippers was heard as distortion at high revs.)
+constexpr float VOICE_HEADROOM = 0.3f;
+inline float safeClip(float x, float drive) { return softClip(x * VOICE_HEADROOM, drive) / VOICE_HEADROOM; }
 
 // one-pole smoother: follows its target with a time constant
 class Smooth {

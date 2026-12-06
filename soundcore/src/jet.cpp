@@ -15,7 +15,7 @@ namespace {
 constexpr float IDLE_SPOOL = 0.22f, FAN_MAX_RPM = 10500.f, CORE_RATIO = 1.6f;
 constexpr int FAN_BLADES = 18;
 constexpr float SPOOL_UP_SEC = 1.6f, SPOOL_DOWN_SEC = 1.0f, GEARED_UP_SEC = 0.35f, GEARED_DOWN_SEC = 0.25f;
-constexpr float BURNER_PEDAL = 0.9f, BURNER_SPOOL = 0.55f, TRIM = 6.7f;
+constexpr float BURNER_PEDAL = 0.9f, BURNER_SPOOL = 0.55f, TRIM = 5.6f;
 }  // namespace
 
 class JetVoice : public LayeredVoice {
@@ -107,8 +107,8 @@ public:
             l += airBp_[0].process(pinks_[4].next()) * air;
             r += airBp_[1].process(pinks_[5].next()) * air;
 
-            out[i] = softClip(hp_[0].process(l), 1.3f) * vol;
-            outR[i] = softClip(hp_[1].process(r), 1.3f) * vol;
+            out[i] = safeClip(hp_[0].process(l), 1.3f) * vol;
+            outR[i] = safeClip(hp_[1].process(r), 1.3f) * vol;
         }
     }
 

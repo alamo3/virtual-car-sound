@@ -97,8 +97,8 @@ public:
             float pad = (sin1(padPh_[0]) + sin1(padPh_[1]) + sin1(padPh_[2])) / 3.f * padLevel_.next(padT) * 0.06f * 0.5f;
             l += pad; r += pad;
 
-            out[i] = softClip(hp_[0].process(l), 1.3f) * vol;
-            outR[i] = softClip(hp_[1].process(r), 1.3f) * vol;
+            out[i] = safeClip(hp_[0].process(l), 1.3f) * vol;
+            outR[i] = safeClip(hp_[1].process(r), 1.3f) * vol;
         }
     }
 

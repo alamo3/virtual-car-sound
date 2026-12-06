@@ -15,7 +15,7 @@ namespace sc {
 
 namespace {
 constexpr float BASE_HZ = 55.f, GLIDE_OCT_PER_MS2 = 0.06f, LAUNCH_PEDAL = 0.75f, LAUNCH_MAX_KMH = 15.f;
-constexpr float INFLATE_SEC = 1.2f, TRIM = 5.2f;
+constexpr float INFLATE_SEC = 1.2f, TRIM = 4.4f;
 constexpr int OCTAVES = 7, MAX_EVENTS = 24;
 enum class Kind { STREAK, GROAN, BOOM, ARC, SWELL, JUMP, INFLATE, PUNCH, DEFLATE, COLLAPSE, DROP };
 
@@ -152,8 +152,8 @@ public:
             }
             // width
             float mid = (l + r) * 0.5f, side = (l - r) * 0.5f * width;
-            out[i] = softClip(hp_[0].process(mid + side), 1.4f) * vol;
-            outR[i] = softClip(hp_[1].process(mid - side), 1.4f) * vol;
+            out[i] = safeClip(hp_[0].process(mid + side), 1.4f) * vol;
+            outR[i] = safeClip(hp_[1].process(mid - side), 1.4f) * vol;
         }
     }
 

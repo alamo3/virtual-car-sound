@@ -20,7 +20,12 @@ constexpr float EXHAUST_HZ = 82.f, PIPE_HZ = 290.f;
 constexpr float PULSE_GAIN[CYL] = {1.f, 0.74f, 0.92f, 0.7f, 0.97f, 0.76f, 0.9f, 0.72f};
 constexpr float PULSE_TIMING[CYL] = {0.f, 0.16f, -0.1f, 0.13f, 0.02f, -0.15f, 0.1f, -0.12f};
 constexpr float ROUGHNESS = 0.35f;
-constexpr float TRIM = 0.6f;              // level with the other native sounds (the phone's own V8 ran ~4 dB louder)
+constexpr float TRIM = 1.3f;              // level with the other native sounds (the phone's own V8 ran ~4 dB louder)
+// The phone's V8 ran its pulses far into its 'drive' saturation (several times past the knee,
+// even at a cruise -- nearly a hard clip) and its output into a tanh: heard as distortion at
+// high revs. DRIVE_IN feeds the drive stage a fraction of that (it still warms and thickens under
+// load), OUT_LEVEL keeps the output stage clear of its knee; the level is made up after.
+constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
@@ -87,13 +92,15 @@ public:
             }
 
             const float drive = 1.4f + 2.6f * load_;                     // pushed harder, sounds harsher
-            y = std::tanh(y * drive) / std::tanh(drive);
+            y = std::tanh(y * DRIVE_IN * drive) / (DRIVE_IN * std::tanh(drive));
             const float dc = y - dcX_ + 0.995f * dcY_;                   // no DC offset
             dcX_ = y;
             dcY_ = dc;
             if (cut_ > 0.f) cut_ -= dt;
 
-            const float v = std::tanh(dc * volume * (0.5f + 0.5f * load_) * 1.2f) * TRIM;
+            // louder with load, but less steeply than the phone's (its saturation used to hold the
+            // top back; without it, a hard pull would jump ~16 dB over a cruise)
+            const float v = safeClip(dc * OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f, 1.f) * TRIM;
             out[i] = v;
             outR[i] = v;
         }
