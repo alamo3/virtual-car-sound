@@ -32,13 +32,15 @@ constexpr float HEADER_M[CYL] = {0.82f, 0.90f, 0.77f, 0.87f, 0.86f, 0.95f, 0.80f
 constexpr float TAIL_M[2] = {2.35f, 2.62f};
 constexpr float GAS_C_COLD = 470.f, GAS_C_HOT = 610.f;  // speed of sound in the gas (m/s)
 constexpr float HEADER_FEEDBACK = -0.34f, HEADER_DAMP_HZ = 3000.f;
-constexpr float TAIL_FEEDBACK = -0.48f, TAIL_DAMP_HZ = 1500.f;
+// the tailpipe reflects back only weakly (the muffler absorbs): stronger, its echoes hung on
+// like a room
+constexpr float TAIL_FEEDBACK = -0.2f, TAIL_DAMP_HZ = 1200.f;
 constexpr float CROSSOVER = 0.12f;                // an H-pipe: a little of each bank in the other
 constexpr float RADIATION = 0.5f;                 // the open end radiates highs better than lows
 constexpr float SPREAD = 0.45f;                   // how much of each side's exhaust reaches the other
 constexpr float PIPE_GAIN = 1.5f;                 // the pipes' output into the drive stage
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
-constexpr float TRIM = 4.1f;
+constexpr float TRIM = 5.4f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {

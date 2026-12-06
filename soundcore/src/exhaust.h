@@ -157,11 +157,12 @@ private:
 
 // The impulse response of a car's exhaust heard from beside it: the sound straight from the
 // tailpipe, the chambered muffler's internal echoes (alternating in sign, each weaker), the road
-// under the car a couple of milliseconds later, the body panels' low resonances, and a short,
-// dark, quickly dying tail of scattering off the car and the ground. Deterministic (fixed seed);
-// short, because the car's own cabin adds its room.
-inline std::vector<float> exhaustResponse(int sr, float tailLevel = 0.18f) {
-    const int n = (int)(0.042f * sr);
+// under the car a couple of milliseconds later and the body panels' low, quickly damped
+// resonances. Dry and short (16 ms): anything longer -- a scattering tail, slow panels -- was
+// heard as reverb, and the car's own cabin adds its room. `tailLevel` adds a dark scattering tail
+// (off by default). Deterministic (fixed seed).
+inline std::vector<float> exhaustResponse(int sr, float tailLevel = 0.f) {
+    const int n = (int)(0.016f * sr);
     std::vector<float> h(n, 0.f);
     auto at = [&](float sec, float a) {                             // a fractional-time impulse
         const float x = sec * sr;
@@ -170,8 +171,8 @@ inline std::vector<float> exhaustResponse(int sr, float tailLevel = 0.18f) {
         if (i + 1 < n) { h[i] += a * (1.f - f); h[i + 1] += a * f; }
     };
     at(0.f, 1.f);
-    const float muffler[] = {-0.32f, 0.16f, -0.08f, 0.04f};         // chamber echoes every 3.1 ms
-    for (int k = 0; k < 4; ++k) at(0.0031f * (k + 1), muffler[k]);
+    const float muffler[] = {-0.25f, 0.07f};                        // chamber echoes every 3.1 ms
+    for (int k = 0; k < 2; ++k) at(0.0031f * (k + 1), muffler[k]);
     // the road: a reflection 2.3 ms later, softened (a short smear: the ground isn't a mirror)
     for (int k = -2; k <= 2; ++k) at(0.0023f + k / (float)sr, 0.42f * (3 - std::abs(k)) / 9.f);
     // body panels: a few low, quickly damped resonances
@@ -179,7 +180,7 @@ inline std::vector<float> exhaustResponse(int sr, float tailLevel = 0.18f) {
     for (int k = 0; k < 3; ++k)
         for (int i = 0; i < n; ++i) {
             const float t = (float)i / sr;
-            h[i] += panelA[k] * std::sin(2.f * kPi * panelHz[k] * t) * std::exp(-t / 0.018f);
+            h[i] += panelA[k] * std::sin(2.f * kPi * panelHz[k] * t) * std::exp(-t / 0.006f);
         }
     // scattering: decaying noise from 1.5 ms, darker as it dies (two low-passes, the second closing)
     Noise noise(0x5eed);
