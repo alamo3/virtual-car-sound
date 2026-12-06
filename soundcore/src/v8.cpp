@@ -1,11 +1,10 @@
 // V8: a cross-plane V8, ported from Open Blue's piston engine (EngineVoice.kt, "V8 burble") so the
 // phone and the Raspberry Pi play the same one. Each cylinder firing is a smooth pressure pulse (a
 // half-sine half the firing interval wide), uneven in timing and strength from cylinder to
-// cylinder like a cross-plane crank; any roughness and turbulence is mixed into the pulse BEFORE
-// the exhaust -- a low-pass body that opens with load and revs, an exhaust and a pipe resonance --
-// so it comes out as part of the engine (breath, burble), not as a hiss over it. Driven harder
-// with load; an ignition cut on upshifts, pops when lifting off high in the revs, and the
-// gearbox's fuel cuts on the rev limiter.
+// cylinder like a cross-plane crank, through the exhaust -- a low-pass body that opens with load
+// and revs, an exhaust and a pipe resonance. Its texture is that unevenness, in the tone itself:
+// no noise layers (turbulence and noise-burst pops were heard as static). Driven a little
+// harder with load; an ignition cut on upshifts and the gearbox's fuel cuts on the rev limiter.
 #include <algorithm>
 #include <cmath>
 
@@ -26,7 +25,6 @@ constexpr float TRIM = 1.3f;              // level with the other native sounds 
 // high revs. DRIVE_IN feeds the drive stage a fraction of that (it still warms and thickens under
 // load), OUT_LEVEL keeps the output stage clear of its knee; the level is made up after.
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
-constexpr float TURBULENCE = 0.12f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
@@ -34,11 +32,9 @@ public:
     static constexpr float IDLE = 700.f, REDLINE = 6800.f;
 
     explicit V8Voice(int sr) : LayeredVoice(sr), noise_(7),
-        smooth_(1.f - std::exp(-1.f / (sr * 0.015f))), noiseDecay_(std::pow(0.993f, 48000.f / sr)),
-        popDecay_(std::pow(0.9965f, 48000.f / sr)) {
+        smooth_(1.f - std::exp(-1.f / (sr * 0.015f))) {
         exhaust_.bandPass(EXHAUST_HZ, 0.9f, sr);
         pipe_.bandPass(PIPE_HZ, 2.2f, sr);
-        popTone_.bandPass(1100.f, 1.4f, sr);
     }
 
     void render(float* out, float* outR, int frames) override {
@@ -49,8 +45,6 @@ public:
         // sound marks the hard ones)
         if (shiftsSeen_ >= 0 && s.shifts > shiftsSeen_) cut_ = 0.05f;
         shiftsSeen_ = s.shifts;
-        if (liftOffsSeen_ >= 0 && s.liftOffs > liftOffsSeen_) crackleFor_ = 1.1f;            // pops after a hard lift
-        liftOffsSeen_ = s.liftOffs;
         const float dt = 1.f / sr_;
 
         for (int i = 0; i < frames; ++i) {
@@ -72,29 +66,12 @@ public:
                 pulseAmp_ = a;
                 pulseT_ = 0.f;
                 pulseW_ = clampf(0.5f / firingHz, 0.0012f, 0.006f);      // wide and soft at low revs
-                noiseEnv_ = a * (0.25f + 0.75f * load_);
             }
             float e = pulseT_ < pulseW_ ? pulseAmp_ * std::sin(kPi * pulseT_ / pulseW_) : 0.f;
             pulseT_ += dt;
-            const float white = noise_.white();
-            noiseEnv_ *= noiseDecay_;
-            // turbulence: into the exhaust, not over it -- and a touch of it (the phone's 0.35 was heard
-            // as broadband noise under load)
-            const float x = e + white * noiseEnv_ * TURBULENCE;
+            const float x = e;
 
             float y = body_.process(x) * 1.1f + exhaust_.process(x) * 6.f + pipe_.process(x) * 2.2f;
-
-            // pops: short bursts through a mid resonance, plus a thump
-            if (crackleFor_ > 0.f) {
-                crackleFor_ -= dt;
-                if (noise_.white() * 0.5f + 0.5f < 22.f * crackleFor_ / sr_) popEnv_ = 0.4f + (noise_.white() * 0.5f + 0.5f) * 0.6f;
-            }
-            if (popEnv_ > 0.001f) {
-                y += popTone_.process(white * popEnv_) * 5.f;            // (no raw white noise: heard as a hiss burst)
-                popEnv_ *= popDecay_;
-            } else {
-                popTone_.process(0.f);
-            }
 
             const float drive = 1.4f + 2.6f * load_;                     // pushed harder, sounds harsher
             y = std::tanh(y * DRIVE_IN * drive) / (DRIVE_IN * std::tanh(drive));
@@ -113,14 +90,14 @@ public:
 
 private:
     Noise noise_;
-    Biq body_, exhaust_, pipe_, popTone_;
-    float smooth_, noiseDecay_, popDecay_;
+    Biq body_, exhaust_, pipe_;
+    float smooth_;
     float rpm_ = IDLE, load_ = 0.f;
     double crank_ = 0.0, nextFire_ = 1.0;
     long long fired_ = 0;
-    float pulseT_ = 1.f, pulseW_ = 0.002f, pulseAmp_ = 0.f, noiseEnv_ = 0.f;
-    int shiftsSeen_ = -1, liftOffsSeen_ = -1;
-    float cut_ = 0.f, crackleFor_ = 0.f, popEnv_ = 0.f;
+    float pulseT_ = 1.f, pulseW_ = 0.002f, pulseAmp_ = 0.f;
+    int shiftsSeen_ = -1;
+    float cut_ = 0.f;
     float dcX_ = 0.f, dcY_ = 0.f;
     unsigned counter_ = 0;
 };

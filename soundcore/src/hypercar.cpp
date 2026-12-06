@@ -1,6 +1,7 @@
 // Hypercar: an electric performance voice in layers (port of Open Blue's HypercarVoice.kt). The
 // aggressive core follows the gearbox's revs (so it shifts); underneath, the car's real motor
-// sings its own orders and never does. FM snarl under load, sub, spool whistle, air, regen pad.
+// sings its own orders and never does. FM snarl under load, sub, spool whistle, regen pad. (No
+// noise layers: an 'air' wash and a breathy whistle were heard as static.)
 #include <algorithm>
 #include <cmath>
 
@@ -20,7 +21,7 @@ public:
     static constexpr float IDLE = 1000.f, REDLINE = 9000.f;
 
     explicit HypercarVoice(int sr)
-        : LayeredVoice(sr), noise_(21), pinkL_(22), pinkR_(23), coreLevel_(0.015f, sr), edgeLevel_(0.03f, sr),
+        : LayeredVoice(sr), coreLevel_(0.015f, sr), edgeLevel_(0.03f, sr),
           subLevel_(0.05f, sr), motorLevel_(0.05f, sr), whistleLevel_(0.08f, sr), padLevel_(0.3f, sr) {
         for (int c = 0; c < 2; ++c) hp_[c].highPass(30.f, 0.707f, sr);
     }
@@ -47,10 +48,7 @@ public:
         float motorHz = (motorRpm_ > 0.f ? motorRpm_ : kmh * 77.f) / 60.f;
         float torque = clamp01(load + 0.8f * overrun * speedN);
         float motorT = clamp01(kmh / 8.f) * (0.25f + 0.75f * torque);
-        whistleBp_.bandPass(fTarget * 11.f, 6.f, sr_);
         float whistleT = rpmN * rpmN * load;
-        for (int c = 0; c < 2; ++c) airBp_[c].bandPass(lerp(500.f, 1800.f, speedN), 0.6f, sr_);
-        float air = std::pow(speedN, 1.6f) * 0.12f;
         float padF = lerp(110.f, 220.f, speedN);
         float padT = overrun * clamp01(kmh / 20.f);
 
@@ -87,11 +85,8 @@ public:
             l += whine; r += whine;
             // spool whistle
             whistlePh_ += f * 11.0 / sr_;
-            float wh = (sin1(whistlePh_) + 0.4f * whistleBp_.process(noise_.gauss())) * whistleLevel_.next(whistleT) * 0.05f;
+            float wh = sin1(whistlePh_) * whistleLevel_.next(whistleT) * 0.05f;
             l += wh * 0.4f; r += wh * 0.6f;
-            // air
-            l += airBp_[0].process(pinkL_.next()) * air;
-            r += airBp_[1].process(pinkR_.next()) * air;
             // regen pad
             padPh_[0] += padF / sr_; padPh_[1] += padF * 1.5 / sr_; padPh_[2] += padF * 2.0 / sr_;
             float pad = (sin1(padPh_[0]) + sin1(padPh_[1]) + sin1(padPh_[2])) / 3.f * padLevel_.next(padT) * 0.06f * 0.5f;
@@ -103,10 +98,8 @@ public:
     }
 
 private:
-    Noise noise_;
-    Pink pinkL_, pinkR_;
     double sawPh_[3] = {0, 0, 0}, pulsePh_[3] = {0, 0, 0};
-    Biq lp_[2], edgeHp_, whistleBp_, airBp_[2], hp_[2];
+    Biq lp_[2], edgeHp_, hp_[2];
     double fmMod_ = 0, fmCar_ = 0, subPh_ = 0, motorPh_[2] = {0, 0}, whistlePh_ = 0, padPh_[3] = {0, 0, 0};
     Smooth coreLevel_, edgeLevel_, subLevel_, motorLevel_, whistleLevel_, padLevel_;
     float lastF_ = 0;
