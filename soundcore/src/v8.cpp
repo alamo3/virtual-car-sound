@@ -1,112 +1,139 @@
-// V8: a cross-plane V8, ported from Open Blue's piston engine (EngineVoice.kt, "V8 burble") so the
-// phone and the Raspberry Pi play the same one. Each cylinder firing is a smooth pressure pulse (a
-// half-sine half the firing interval wide), uneven in timing and strength from cylinder to
-// cylinder like a cross-plane crank, through the exhaust -- a low-pass body that opens with load
-// and revs, an exhaust and a pipe resonance. Its texture is that unevenness, in the tone itself:
-// no noise layers (turbulence and noise-burst pops were heard as static). Driven a little
-// harder with load; an ignition cut on upshifts and the gearbox's fuel cuts on the rev limiter.
+// V8: a cross-plane V8 heard through its exhaust. Each cylinder firing is a pressure pulse (a
+// quick rise and a slower blowdown, slightly different every time) into that cylinder's own
+// header pipe; the four headers of each bank meet in a collector that feeds that bank's tailpipe.
+// The pipes are waveguides (exhaust.h): each rings at resonances set by its length and the gas's
+// temperature, so they shift as the engine works. The burble is the cross-plane crank's firing
+// order (1-8-4-3-6-5-7-2: each bank fires unevenly) through the two pipes, which differ; nothing
+// in it is noise. The tailpipes radiate (their highs come through more than their lows) into the
+// exhaust's impulse response -- the muffler, the road, the car's body -- and the two banks are the
+// two sides of a dual exhaust. An ignition cut on upshifts and the gearbox's fuel cuts on the rev
+// limiter.
 #include <algorithm>
 #include <cmath>
 
 #include "dsp.h"
+#include "exhaust.h"
 #include "voices.h"
 
 namespace sc {
 
 namespace {
 constexpr int CYL = 8;
-constexpr float EXHAUST_HZ = 82.f, PIPE_HZ = 290.f;
-constexpr float PULSE_GAIN[CYL] = {1.f, 0.74f, 0.92f, 0.7f, 0.97f, 0.76f, 0.9f, 0.72f};
-constexpr float PULSE_TIMING[CYL] = {0.f, 0.16f, -0.1f, 0.13f, 0.02f, -0.15f, 0.1f, -0.12f};
-constexpr float ROUGHNESS = 0.35f;
-constexpr float TRIM = 1.6f;              // level with the other native sounds (the phone's own V8 ran ~4 dB louder)
-// The phone's V8 ran its pulses far into its 'drive' saturation (several times past the knee,
-// even at a cruise -- nearly a hard clip) and its output into a tanh: heard as distortion at
-// high revs. DRIVE_IN feeds the drive stage a fraction of that (it still warms and thickens under
-// load), OUT_LEVEL keeps the output stage clear of its knee; the level is made up after.
+constexpr int FIRING_ORDER[CYL] = {1, 8, 4, 3, 6, 5, 7, 2};           // cross-plane; odd = left bank
+// each cylinder's strength and a little of its timing (cylinders are never quite equal)
+constexpr float PULSE_GAIN[CYL] = {1.f, 0.86f, 0.95f, 0.83f, 0.98f, 0.88f, 0.93f, 0.85f};
+constexpr float PULSE_TIMING[CYL] = {0.f, 0.05f, -0.03f, 0.04f, 0.01f, -0.05f, 0.03f, -0.04f};
+constexpr float ROUGHNESS = 0.3f;                 // firing-to-firing variation in strength
+// the pulse: rises smoothly in TAU, blows down over a few; TAU as a fraction of the firing interval
+// (shorter under load: a sharper, brighter bark), within limits in seconds
+constexpr float TAU_IDLE = 0.2f, TAU_LOAD = 0.065f, TAU_MIN = 0.0003f, TAU_MAX = 0.0018f;
+// the pipes, by cylinder number (1..8): headers (m), and the two tailpipes
+constexpr float HEADER_M[CYL] = {0.82f, 0.90f, 0.77f, 0.87f, 0.86f, 0.95f, 0.80f, 0.92f};
+constexpr float TAIL_M[2] = {2.35f, 2.62f};
+constexpr float GAS_C_COLD = 470.f, GAS_C_HOT = 610.f;  // speed of sound in the gas (m/s)
+constexpr float HEADER_FEEDBACK = -0.34f, HEADER_DAMP_HZ = 3000.f;
+constexpr float TAIL_FEEDBACK = -0.48f, TAIL_DAMP_HZ = 1500.f;
+constexpr float CROSSOVER = 0.12f;                // an H-pipe: a little of each bank in the other
+constexpr float RADIATION = 0.5f;                 // the open end radiates highs better than lows
+constexpr float SPREAD = 0.45f;                   // how much of each side's exhaust reaches the other
+constexpr float PIPE_GAIN = 1.5f;                 // the pipes' output into the drive stage
 constexpr float DRIVE_IN = 0.03f, OUT_LEVEL = 0.15f;
-// Its brightness, now that the saturation and turbulence that used to make it are gone (without
-// them it sounded muffled): the body opens further, the pulses are a little narrower (more of the
-// engine's own upper harmonics), and a presence lift around 2.8 kHz that grows with load.
-constexpr float BODY_OPEN = 1.6f, PULSE_WIDTH = 0.3f, PRESENCE_HZ = 2800.f, PRESENCE_DB = 4.f, PRESENCE_LOAD_DB = 5.f;
+constexpr float TRIM = 4.1f;
 }  // namespace
 
 class V8Voice : public LayeredVoice {
 public:
     static constexpr float IDLE = 700.f, REDLINE = 6800.f;
 
-    explicit V8Voice(int sr) : LayeredVoice(sr), noise_(7),
-        smooth_(1.f - std::exp(-1.f / (sr * 0.015f))) {
-        exhaust_.bandPass(EXHAUST_HZ, 0.9f, sr);
-        pipe_.bandPass(PIPE_HZ, 2.2f, sr);
+    explicit V8Voice(int sr)
+        : LayeredVoice(sr), noise_(7), smooth_(1.f - std::exp(-1.f / (sr * 0.015f))),
+          headers_(CYL, Pipe(sr, 1.2f / GAS_C_COLD)), tails_(2, Pipe(sr, 3.f / GAS_C_COLD)),
+          conv_(exhaustResponse(sr)) {
     }
 
     void render(float* out, float* outR, int frames) override {
         if (!has_) { std::fill(out, out + frames, 0.f); std::fill(outR, outR + frames, 0.f); return; }
         const EngineState& s = st_;
         const float targetRpm = std::max(s.rpm, IDLE * 0.9f), targetLoad = clamp01(s.load);
-        // ignition cut on the upshift (no pop with it: a burst of noise on every upshift; the shift
-        // sound marks the hard ones)
-        if (shiftsSeen_ >= 0 && s.shifts > shiftsSeen_) cut_ = 0.05f;
+        if (shiftsSeen_ >= 0 && s.shifts > shiftsSeen_) cut_ = 0.05f;      // ignition cut, upshift
         shiftsSeen_ = s.shifts;
         const float dt = 1.f / sr_;
 
         for (int i = 0; i < frames; ++i) {
             rpm_ += (targetRpm - rpm_) * smooth_;
             load_ += (targetLoad - load_) * smooth_;
-            if ((counter_++ & 31) == 0) {
-                body_.lowPass((350.f + 2600.f * load_ + rpm_ * 0.25f) * BODY_OPEN, 0.7f, sr_);
-                presence_.peak(PRESENCE_HZ, 0.8f, PRESENCE_DB + PRESENCE_LOAD_DB * load_, sr_);
-            }
+            if ((counter_++ & 31) == 0) tune();
 
-            // turn the crank; fire each cylinder when its turn comes round (unevenly: cross-plane)
+            // turn the crank; fire the next cylinder in the firing order when its turn comes
             const float firingHz = rpm_ / 60.f * CYL / 2.f;
             crank_ += firingHz / sr_;
             if (crank_ >= nextFire_) {
-                int c = (int)(fired_ % CYL);
+                const int c = FIRING_ORDER[fired_ % CYL] - 1;
                 fired_++;
-                nextFire_ = (double)fired_ + 1.0 + PULSE_TIMING[fired_ % CYL];
+                nextFire_ = (double)fired_ + 1.0 + PULSE_TIMING[fired_ % CYL] * (1.f - 0.6f * load_);
                 float a = PULSE_GAIN[c] * (1.f + noise_.white() * 0.5f * ROUGHNESS * (0.6f + load_));
-                a *= 0.32f + 0.68f * load_;
+                a *= 0.2f + 0.8f * load_;
                 if (cut_ > 0.f) a *= 0.35f;
                 if (s.cut) a *= 0.05f;                                   // the rev limiter's fuel cut
-                pulseAmp_ = a;
-                pulseT_ = 0.f;
-                pulseW_ = clampf(PULSE_WIDTH / firingHz, 0.0009f, 0.0045f);  // wide and soft at low revs
+                const float tau = clampf(lerp(TAU_IDLE, TAU_LOAD, load_) / firingHz, TAU_MIN, TAU_MAX);
+                pulse_[c] = {0.f, tau, a};
             }
-            float e = pulseT_ < pulseW_ ? pulseAmp_ * std::sin(kPi * pulseT_ / pulseW_) : 0.f;
-            pulseT_ += dt;
-            const float x = e;
 
-            float y = body_.process(x) * 1.1f + exhaust_.process(x) * 6.f + pipe_.process(x) * 2.2f;
-
-            const float drive = 1.4f + 2.6f * load_;                     // pushed harder, sounds harsher
-            y = std::tanh(y * DRIVE_IN * drive) / (DRIVE_IN * std::tanh(drive));
-            const float dc = y - dcX_ + 0.995f * dcY_;                   // no DC offset
-            dcX_ = y;
-            dcY_ = dc;
-            const float bright = presence_.process(dc);
+            // each header gets its own cylinder's pulse; the collectors sum each bank's
+            float bank[2] = {0.f, 0.f};
+            for (int c = 0; c < CYL; ++c) {
+                Pulse& p = pulse_[c];
+                float x = 0.f;
+                if (p.t < p.tau * 7.f) {                                 // (t/tau * e^(1 - t/tau))^2
+                    const float u = p.t / p.tau, e = u * std::exp(1.f - u);
+                    x = p.amp * e * e;
+                    p.t += dt;
+                }
+                bank[(c & 1) ? 1 : 0] += headers_[c].process(x);        // cylinders 1,3,5,7: left
+            }
+            float side[2];
+            for (int b = 0; b < 2; ++b) {
+                const float t = tails_[b].process(bank[b] + CROSSOVER * bank[1 - b]);
+                const float radiated = t - RADIATION * radPrev_[b];
+                radPrev_[b] = t;
+                const float drive = 1.4f + 2.6f * load_;                 // pushed harder, a little rounder
+                const float y = std::tanh(radiated * PIPE_GAIN * DRIVE_IN * drive) / (DRIVE_IN * std::tanh(drive));
+                const float dc = y - dcX_[b] + 0.995f * dcY_[b];         // no DC offset
+                dcX_[b] = y;
+                dcY_[b] = dc;
+                side[b] = dc;
+            }
+            conv_.process(side[0], side[1], side[0], side[1]);          // the muffler, road, body
             if (cut_ > 0.f) cut_ -= dt;
 
-            // louder with load, but less steeply than the phone's (its saturation used to hold the
-            // top back; without it, a hard pull would jump ~16 dB over a cruise)
-            const float v = safeClip(bright * OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f, 1.f) * TRIM;
-            out[i] = v;
-            outR[i] = v;
+            const float g = OUT_LEVEL * volume * (0.75f + 0.25f * load_) * 1.2f / (1.f + SPREAD);
+            out[i] = safeClip((side[0] + SPREAD * side[1]) * g, 1.f) * TRIM;
+            outR[i] = safeClip((side[1] + SPREAD * side[0]) * g, 1.f) * TRIM;
         }
     }
 
 private:
+    struct Pulse { float t = 1.f, tau = 0.001f, amp = 0.f; };
+
+    // the pipes' lengths in samples follow the gas's temperature (hotter under load: faster)
+    void tune() {
+        const float heat = clamp01(0.35f * (rpm_ - IDLE) / (REDLINE - IDLE) + 0.65f * load_);
+        const float c = lerp(GAS_C_COLD, GAS_C_HOT, heat);
+        for (int k = 0; k < CYL; ++k) headers_[k].set(HEADER_M[k] / c * sr_, HEADER_FEEDBACK, HEADER_DAMP_HZ, sr_);
+        for (int b = 0; b < 2; ++b) tails_[b].set(TAIL_M[b] / c * sr_, TAIL_FEEDBACK, TAIL_DAMP_HZ, sr_);
+    }
+
     Noise noise_;
-    Biq body_, exhaust_, pipe_, presence_;
     float smooth_;
+    std::vector<Pipe> headers_, tails_;
+    Convolver conv_;
+    Pulse pulse_[CYL];
     float rpm_ = IDLE, load_ = 0.f;
     double crank_ = 0.0, nextFire_ = 1.0;
     long long fired_ = 0;
-    float pulseT_ = 1.f, pulseW_ = 0.002f, pulseAmp_ = 0.f;
     int shiftsSeen_ = -1;
     float cut_ = 0.f;
-    float dcX_ = 0.f, dcY_ = 0.f;
+    float radPrev_[2] = {0.f, 0.f}, dcX_[2] = {0.f, 0.f}, dcY_[2] = {0.f, 0.f};
     unsigned counter_ = 0;
 };
 
