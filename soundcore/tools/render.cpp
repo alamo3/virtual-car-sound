@@ -1,7 +1,7 @@
 // Renders a sound over the standard test drive (or the in-app test drive) to a 16-bit WAV and
 // reports its levels and how much faster than real time it ran.
 //
-//   sc_render <v8|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]
+//   sc_render <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--knob name=value ...]
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -26,14 +26,31 @@ static void writeWav(const char* path, const std::vector<float>& x, int sr) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::fprintf(stderr, "usage: %s <v8|hypercar|turbofan|warp> out.wav [effects_dir] [--testdrive]\n", argv[0]); return 2; }
+    if (argc < 3) { std::fprintf(stderr, "usage: %s <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--knob name=value ...]\n", argv[0]); return 2; }
     std::string name = argv[1];
+    bool isPatch = name.size() > 5 && name.compare(name.size() - 5, 5, ".json") == 0;
     Sound s = name == "hypercar" ? Sound::HYPERCAR : name == "turbofan" ? Sound::TURBOFAN : name == "warp" ? Sound::WARP : Sound::V8;
     std::string fx = argc > 3 && argv[3][0] != '-' ? argv[3] : "";
-    bool testDrive = argc > 3 && std::strcmp(argv[argc - 1], "--testdrive") == 0;
+    bool testDrive = false;
+    std::vector<std::pair<std::string, float>> knobs;
+    for (int i = 3; i < argc; ++i) {
+        if (std::strcmp(argv[i], "--testdrive") == 0) testDrive = true;
+        else if (std::strcmp(argv[i], "--knob") == 0 && i + 1 < argc) {
+            std::string kv = argv[++i];
+            size_t eq = kv.find('=');
+            if (eq == std::string::npos) { std::fprintf(stderr, "--knob name=value\n"); return 2; }
+            knobs.emplace_back(kv.substr(0, eq), std::stof(kv.substr(eq + 1)));
+        }
+    }
     const int sr = 48000, frames = 256;
     Engine e(sr, fx);
-    e.setSound(s);
+    if (isPatch) {
+        std::string err;
+        if (!e.loadPatch(name, &err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
+        for (auto& k : knobs) if (!e.patch()->setKnob(k.first, k.second)) { std::fprintf(stderr, "no knob '%s'\n", k.first.c_str()); return 1; }
+    } else {
+        e.setSound(s);
+    }
     if (testDrive) e.startTestDrive();
     DriveSim sim;
     const float dt = (float)frames / sr, seconds = testDrive ? 30.f : 52.f;
@@ -56,7 +73,7 @@ int main(int argc, char** argv) {
     };
     float peak = 0;
     for (float v : out) peak = std::fmax(peak, std::fabs(v));
-    std::printf("%s: peak %.2f | idle %.1f, cruise %.1f, hard pull %.1f dBFS | %.0fx real time\n", info(s).name, peak,
+    std::printf("%s: peak %.2f | idle %.1f, cruise %.1f, hard pull %.1f dBFS | %.0fx real time\n", e.soundInfo().name, peak,
                 rms(0.5f, 2.5f), rms(12, 16), rms(19, 24), (out.size() / 2.0 / sr) / cpu);
     return 0;
 }

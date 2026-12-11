@@ -1,0 +1,956 @@
+// Audi e-tron (game sets): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it; put together from the sets' own settings (levels, curves; loops at steady revs, the sweep while they move).
+//   exh: 22 loops (13 on, 9 off, 0 idle), the set's settings
+//   eng: 22 loops (13 on, 9 off, 0 idle), the set's settings
+//   int: 7 loops (3 on, 4 off, 0 idle), the set's settings
+//   inl: 17 loops (7 on, 10 off, 0 idle), the set's settings
+//   inr: 17 loops (7 on, 10 off, 0 idle), the set's settings
+{
+ "name": "Audi e-tron (game sets)",
+ "idle": 582,
+ "redline": 15100,
+ "engine": false,
+ "gears": false,
+ "trim": 16.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "engRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "intRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "inlRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "inrRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/exh/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/eng/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/on_582.wav",
+     "rpm": 582.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/on_747.wav",
+     "rpm": 747.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/on_933.wav",
+     "rpm": 933.9
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        1.0
+       ],
+       [
+        40.0,
+        1.0
+       ],
+       [
+        48.7,
+        0.0
+       ],
+       [
+        200.0,
+        0.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "intOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/off_582.wav",
+     "rpm": 582.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/off_593.wav",
+     "rpm": 593.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/off_758.wav",
+     "rpm": 758.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/int/off_922.wav",
+     "rpm": 922.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        1.0
+       ],
+       [
+        40.0,
+        1.0
+       ],
+       [
+        48.7,
+        0.0
+       ],
+       [
+        200.0,
+        0.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "inlOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_2205.wav",
+     "rpm": 2205.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_5734.wav",
+     "rpm": 5742.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_8972.wav",
+     "rpm": 8978.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_11426.wav",
+     "rpm": 11438.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_13109.wav",
+     "rpm": 13108.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_14265.wav",
+     "rpm": 14271.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/on_15089.wav",
+     "rpm": 15111.9
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.9,
+        0.336
+       ],
+       [
+        35.1,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inlOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_1973.wav",
+     "rpm": 1973.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_5523.wav",
+     "rpm": 5522.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_8500.wav",
+     "rpm": 8501.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_9915.wav",
+     "rpm": 9911.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_11127.wav",
+     "rpm": 11119.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_12222.wav",
+     "rpm": 12215.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_13087.wav",
+     "rpm": 13092.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_13721.wav",
+     "rpm": 13717.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_14432.wav",
+     "rpm": 14447.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inl/off_15022.wav",
+     "rpm": 15041.4
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.9,
+        0.336
+       ],
+       [
+        35.1,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inrOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_2205.wav",
+     "rpm": 2205.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_5734.wav",
+     "rpm": 5742.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_8972.wav",
+     "rpm": 8978.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_11426.wav",
+     "rpm": 11438.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_13109.wav",
+     "rpm": 13108.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_14265.wav",
+     "rpm": 14271.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/on_15089.wav",
+     "rpm": 15111.9
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.9,
+        0.336
+       ],
+       [
+        35.1,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "inrOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_1973.wav",
+     "rpm": 1973.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_5523.wav",
+     "rpm": 5522.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_8500.wav",
+     "rpm": 8501.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_9915.wav",
+     "rpm": 9911.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_11127.wav",
+     "rpm": 11119.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_12222.wav",
+     "rpm": 12215.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_13087.wav",
+     "rpm": 13092.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_13721.wav",
+     "rpm": 13717.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_14432.wav",
+     "rpm": 14447.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/aud_etron/inr/off_15022.wav",
+     "rpm": 15041.4
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.9,
+        0.336
+       ],
+       [
+        35.1,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn",
+    "intOff"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn",
+    "intOff"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  },
+  {
+   "id": "cabinL",
+   "type": "output",
+   "in": [
+    "inlOn",
+    "inlOff"
+   ],
+   "pan": -1
+  },
+  {
+   "id": "cabinR",
+   "type": "output",
+   "in": [
+    "inrOn",
+    "inrOff"
+   ],
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "exhLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "inlLevel": {
+   "value": 0.178,
+   "min": 0,
+   "max": 2
+  },
+  "inrLevel": {
+   "value": 0.178,
+   "min": 0,
+   "max": 2
+  },
+  "space": {
+   "value": 0.8,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

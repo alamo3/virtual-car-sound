@@ -3,6 +3,7 @@
 // noise generators), so the native core and the app sound the same.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -154,6 +155,12 @@ public:
         norm(a * ((a + 1) + (a - 1) * c + s), -2 * a * ((a - 1) + (a + 1) * c), a * ((a + 1) + (a - 1) * c - s),
              (a + 1) - (a - 1) * c + s, 2 * ((a - 1) - (a + 1) * c), (a + 1) - (a - 1) * c - s);
         return *this;
+    }
+    // how much it passes at f Hz (1: all of it), for drawing its response
+    float magnitude(float f, int sr) const {
+        const double w = 2 * M_PI * f / sr, c1 = std::cos(w), s1 = -std::sin(w), c2 = std::cos(2 * w), s2 = -std::sin(2 * w);
+        const double nr = b0_ + b1_ * c1 + b2_ * c2, ni = b1_ * s1 + b2_ * s2, dr = 1 + a1_ * c1 + a2_ * c2, di = a1_ * s1 + a2_ * s2;
+        return (float)std::sqrt((nr * nr + ni * ni) / std::max(1e-30, dr * dr + di * di));
     }
     float process(float x) {
         float y = b0_ * x + z1_;

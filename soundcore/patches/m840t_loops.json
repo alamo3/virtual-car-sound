@@ -1,0 +1,1005 @@
+// McLaren M840T V8 (game sweeps + loops): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it, crossfaded by load; each loop level-matched; grains with formant 0 (no hollow between loops).
+//   exh: 35 loops (17 on, 17 off, 1 idle), the set's volume curves; on sweep 1426..8191 rpm; off sweep 993..8097 rpm
+{
+ "name": "McLaren M840T V8 (game sweeps + loops)",
+ "idle": 838,
+ "redline": 8200,
+ "engine": true,
+ "gears": true,
+ "trim": 2.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "smooth": [
+     0.04,
+     0.15
+    ]
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "on",
+      "curve": [
+       [
+        0,
+        0.1
+       ],
+       [
+        0.3,
+        0.7
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "shifting",
+      "scale": -0.3,
+      "offset": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "src": "on",
+    "curve": [
+     [
+      0,
+      1
+     ],
+     [
+      0.3,
+      0.35
+     ],
+     [
+      0.6,
+      0
+     ]
+    ]
+   }
+  },
+  {
+   "id": "boost",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "load"
+     },
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        1800,
+        0
+       ],
+       [
+        3200,
+        0.7
+       ],
+       [
+        4500,
+        1
+       ]
+      ]
+     }
+    ],
+    "smooth": [
+     0.7,
+     0.25
+    ]
+   },
+   "comment": "the boost: builds with load and revs, lagging (spool), falls fast on a lift"
+  },
+  {
+   "id": "dump",
+   "type": "env",
+   "on": "liftoff",
+   "attack": 0.004,
+   "decay": 0.45,
+   "sustain": 0,
+   "comment": "the blow-off valve opening on a lift"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/sweep_on.wav",
+   "cycles": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        1426,
+        0
+       ],
+       [
+        1511,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.53
+       ],
+       [
+        1.0,
+        0.73
+       ]
+      ]
+     },
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        0,
+        1.35
+       ],
+       [
+        500,
+        1.0
+       ],
+       [
+        10000,
+        1.0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "grains",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/idle_838.wav",
+     "rpm": 838,
+     "gain": 1.846
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_1383.wav",
+     "rpm": 1383,
+     "gain": 0.876
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_1725.wav",
+     "rpm": 1725,
+     "gain": 0.812
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_2183.wav",
+     "rpm": 2183,
+     "gain": 1.373
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_2603.wav",
+     "rpm": 2603,
+     "gain": 1.315
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_3035.wav",
+     "rpm": 3035,
+     "gain": 0.987
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_3468.wav",
+     "rpm": 3468,
+     "gain": 0.763
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_3908.wav",
+     "rpm": 3908,
+     "gain": 1.199
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_4328.wav",
+     "rpm": 4328,
+     "gain": 1.312
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_4764.wav",
+     "rpm": 4764,
+     "gain": 0.803
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_5203.wav",
+     "rpm": 5203,
+     "gain": 0.93
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_5636.wav",
+     "rpm": 5636,
+     "gain": 0.944
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_6063.wav",
+     "rpm": 6063,
+     "gain": 1.026
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_6494.wav",
+     "rpm": 6494,
+     "gain": 0.907
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_6931.wav",
+     "rpm": 6931,
+     "gain": 0.783
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_7366.wav",
+     "rpm": 7366,
+     "gain": 0.935
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_7794.wav",
+     "rpm": 7794,
+     "gain": 1.046
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/on_8193.wav",
+     "rpm": 8193,
+     "gain": 1.309
+    }
+   ],
+   "formant": 0,
+   "life": 0,
+   "blend": 1.0,
+   "exact": true,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        1426,
+        1
+       ],
+       [
+        1511,
+        0
+       ]
+      ]
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.53
+       ],
+       [
+        1.0,
+        0.73
+       ]
+      ]
+     },
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        0,
+        1.35
+       ],
+       [
+        500,
+        1.0
+       ],
+       [
+        10000,
+        1.0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "exhOffSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/sweep_off.wav",
+   "cycles": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/sweep_off_cycles.txt",
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        993,
+        0
+       ],
+       [
+        1053,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.53
+       ],
+       [
+        1.0,
+        0.73
+       ]
+      ]
+     },
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        0,
+        1.35
+       ],
+       [
+        500,
+        1.0
+       ],
+       [
+        10000,
+        1.0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "grains",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/idle_838.wav",
+     "rpm": 838,
+     "gain": 1.846
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_1117.wav",
+     "rpm": 1117,
+     "gain": 0.749
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_1428.wav",
+     "rpm": 1428,
+     "gain": 0.913
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_1890.wav",
+     "rpm": 1890,
+     "gain": 1.253
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_2328.wav",
+     "rpm": 2328,
+     "gain": 1.201
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_2783.wav",
+     "rpm": 2783,
+     "gain": 0.993
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_3223.wav",
+     "rpm": 3223,
+     "gain": 0.873
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_3666.wav",
+     "rpm": 3666,
+     "gain": 0.907
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_4117.wav",
+     "rpm": 4117,
+     "gain": 1.041
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_4557.wav",
+     "rpm": 4557,
+     "gain": 1.233
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_5000.wav",
+     "rpm": 5000,
+     "gain": 1.206
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_5444.wav",
+     "rpm": 5444,
+     "gain": 1.306
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_5890.wav",
+     "rpm": 5890,
+     "gain": 1.225
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_6330.wav",
+     "rpm": 6330,
+     "gain": 1.07
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_6792.wav",
+     "rpm": 6792,
+     "gain": 0.977
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_7227.wav",
+     "rpm": 7227,
+     "gain": 0.814
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_7680.wav",
+     "rpm": 7680,
+     "gain": 0.762
+    },
+    {
+     "file": "../../sounds/extracted/rst_fh6/mcl_m840t/exh/off_8101.wav",
+     "rpm": 8101,
+     "gain": 0.769
+    }
+   ],
+   "formant": 0,
+   "life": 0,
+   "blend": 1.0,
+   "exact": true,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        993,
+        1
+       ],
+       [
+        1053,
+        0
+       ]
+      ]
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.53
+       ],
+       [
+        1.0,
+        0.73
+       ]
+      ]
+     },
+     {
+      "src": "rpm",
+      "curve": [
+       [
+        0,
+        1.35
+       ],
+       [
+        500,
+        1.0
+       ],
+       [
+        10000,
+        1.0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "whineTone",
+   "type": "stack",
+   "shape": "sine",
+   "ratios": [
+    1
+   ],
+   "voices": 3,
+   "spread": 20,
+   "freq": {
+    "src": "kmh",
+    "scale": 3.5,
+    "clamp": [
+     30,
+     900
+    ]
+   },
+   "comment": "the gears' mesh, low and a few voices wide, not one pure tone"
+  },
+  {
+   "id": "whineAir",
+   "type": "noise",
+   "color": "pink",
+   "seed": 515
+  },
+  {
+   "id": "whineBand",
+   "type": "filter",
+   "mode": "bandpass",
+   "in": "whineAir",
+   "q": 10,
+   "stages": 2,
+   "freq": {
+    "src": "kmh",
+    "scale": 3.5,
+    "clamp": [
+     30,
+     900
+    ]
+   },
+   "comment": "most of it a narrow band of noise there"
+  },
+  {
+   "id": "whine",
+   "type": "amp",
+   "in": [
+    {
+     "from": "whineTone",
+     "gain": 0.35
+    },
+    {
+     "from": "whineBand",
+     "gain": 3
+    }
+   ],
+   "gain": {
+    "mul": [
+     {
+      "src": "whine"
+     },
+     0.07,
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0,
+        0
+       ],
+       [
+        15,
+        0.25
+       ],
+       [
+        120,
+        0.9
+       ],
+       [
+        250,
+        1
+       ]
+      ]
+     },
+     {
+      "add": [
+       0.25,
+       {
+        "src": "load",
+        "scale": 0.6
+       },
+       {
+        "src": "overrun",
+        "scale": 0.8
+       }
+      ]
+     }
+    ]
+   },
+   "comment": "with speed, louder pulling or engine braking"
+  },
+  {
+   "id": "turboAir",
+   "type": "noise",
+   "color": "pink",
+   "comment": "air through the compressor"
+  },
+  {
+   "id": "turboBand",
+   "type": "filter",
+   "mode": "bandpass",
+   "in": "turboAir",
+   "q": 2.5,
+   "stages": 2,
+   "freq": {
+    "src": "boost",
+    "curve": [
+     [
+      0,
+      700
+     ],
+     [
+      1,
+      1500
+     ]
+    ]
+   },
+   "comment": "a whoosh, no whistle"
+  },
+  {
+   "id": "spool",
+   "type": "amp",
+   "in": "turboBand",
+   "gain": {
+    "mul": [
+     {
+      "src": "turbo"
+     },
+     0.5,
+     {
+      "src": "boost",
+      "pow": 2
+     }
+    ]
+   },
+   "comment": "rises with the boost"
+  },
+  {
+   "id": "dumpAir",
+   "type": "noise",
+   "color": "white",
+   "seed": 4242
+  },
+  {
+   "id": "dumpBand",
+   "type": "filter",
+   "mode": "bandpass",
+   "in": "dumpAir",
+   "freq": 1900,
+   "q": 0.8
+  },
+  {
+   "id": "dumpTone",
+   "type": "filter",
+   "mode": "highpass",
+   "in": "dumpBand",
+   "freq": 600
+  },
+  {
+   "id": "blowoff",
+   "type": "amp",
+   "in": "dumpTone",
+   "gain": {
+    "mul": [
+     {
+      "src": "turbo"
+     },
+     0.35,
+     "dump",
+     {
+      "src": "boost",
+      "clamp": [
+       0,
+       1
+      ]
+     }
+    ]
+   },
+   "comment": "the hiss of the boost let out on a lift (only if there was boost)"
+  },
+  {
+   "id": "edgeIn",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff"
+   ],
+   "freq": 700,
+   "stages": 2,
+   "comment": "the engine above 700 Hz"
+  },
+  {
+   "id": "edgeSat",
+   "type": "shaper",
+   "mode": "asym",
+   "in": "edgeIn",
+   "drive": 6,
+   "bias": 0.2,
+   "comment": "saturated: new harmonics of the engine's own firing, no noise"
+  },
+  {
+   "id": "edgeHigh",
+   "type": "filter",
+   "mode": "highpass",
+   "in": "edgeSat",
+   "freq": 1800,
+   "stages": 2
+  },
+  {
+   "id": "edge",
+   "type": "amp",
+   "in": "edgeHigh",
+   "gain": {
+    "src": "edge",
+    "scale": 1.6
+   },
+   "comment": "the rasp, added under the engine"
+  },
+  {
+   "id": "mixIn",
+   "type": "amp",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff",
+    "edge",
+    "whine",
+    "spool",
+    "blowoff"
+   ],
+   "gain": 3.9811,
+   "comment": "raised +12 dB to the game's levels (whine and turbo too: the game mixes them with the engine)"
+  },
+  {
+   "id": "mixComp",
+   "type": "compressor",
+   "in": "mixIn",
+   "threshold": -15.5,
+   "ratio": 4,
+   "attack": 0.1,
+   "release": 10,
+   "comment": "the game's engine compressor"
+  },
+  {
+   "id": "mix_hs4k5",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "mixComp",
+   "freq": 4500,
+   "q": 0.707,
+   "gain": 1.5
+  },
+  {
+   "id": "mixDist",
+   "type": "shaper",
+   "mode": "soft",
+   "in": "mix_hs4k5",
+   "drive": 0.1,
+   "comment": "the engine bus's distortion, level 0.1"
+  },
+  {
+   "id": "mix_p80",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mixDist",
+   "freq": 80,
+   "q": 2,
+   "gain": 2
+  },
+  {
+   "id": "mix_p220",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p80",
+   "freq": 220,
+   "q": 8,
+   "gain": -8
+  },
+  {
+   "id": "mix_p374",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p220",
+   "freq": 374,
+   "q": 2.1,
+   "gain": -4
+  },
+  {
+   "id": "mix_p620",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p374",
+   "freq": 620,
+   "q": 2.8,
+   "gain": 9
+  },
+  {
+   "id": "mix_p1k",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p620",
+   "freq": 1000,
+   "q": 0.6,
+   "gain": 0.5
+  },
+  {
+   "id": "mix_p2k",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p1k",
+   "freq": 2000,
+   "q": 3,
+   "gain": 4
+  },
+  {
+   "id": "mix_p5k",
+   "type": "filter",
+   "mode": "peak",
+   "in": "mix_p2k",
+   "freq": 5000,
+   "q": 1.6,
+   "gain": 5
+  },
+  {
+   "id": "sfxComp",
+   "type": "compressor",
+   "in": "mix_p5k",
+   "threshold": -21,
+   "ratio": 2.3,
+   "attack": 46,
+   "release": 90,
+   "makeup": 1,
+   "comment": "the effects bus's compressor (slow: evens out the phrases)"
+  },
+  {
+   "id": "sfx_p120",
+   "type": "filter",
+   "mode": "peak",
+   "in": "sfxComp",
+   "freq": 120,
+   "q": 1,
+   "gain": -1
+  },
+  {
+   "id": "sfx_hs8k",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "sfx_p120",
+   "freq": 8000,
+   "q": 0.707,
+   "gain": 1
+  },
+  {
+   "id": "sfxSat",
+   "type": "shaper",
+   "mode": "tanh",
+   "in": "sfx_hs8k",
+   "drive": {
+    "src": "saturate",
+    "scale": 2
+   },
+   "mix": 0.505,
+   "gain": 0.891,
+   "comment": "the game's saturator (its settings 1, 0.505, -1 read as drive, mix, dB out: a guess)"
+  },
+  {
+   "id": "gameMix",
+   "type": "amp",
+   "in": "sfxSat",
+   "gain": {
+    "src": "mix"
+   },
+   "comment": "at the game's level (as loud as a game or a video); the mix knob trims it"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "gameMix"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "whine": {
+   "value": 0.3,
+   "min": 0,
+   "max": 1
+  },
+  "turbo": {
+   "value": 1,
+   "min": 0,
+   "max": 1
+  },
+  "edge": {
+   "value": 0.5,
+   "min": 0,
+   "max": 1
+  },
+  "saturate": {
+   "value": 0.5,
+   "min": 0,
+   "max": 1
+  },
+  "mix": {
+   "value": 2,
+   "min": 0,
+   "max": 4
+  },
+  "space": {
+   "value": 0.35,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

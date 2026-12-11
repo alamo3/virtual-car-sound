@@ -1,0 +1,1005 @@
+// Honda e, electric (game sets): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it; put together from the sets' own settings (levels, curves; loops at steady revs, the sweep while they move).
+//   exh: 22 loops (13 on, 9 off, 0 idle), the set's settings
+//   eng: 22 loops (13 on, 9 off, 0 idle), the set's settings
+//   int: 7 loops (3 on, 4 off, 0 idle), the set's settings
+//   inl: 22 loops (13 on, 9 off, 0 idle), the set's settings
+//   inr: 22 loops (13 on, 9 off, 0 idle), the set's settings
+{
+ "name": "Honda e, electric (game sets)",
+ "idle": 291,
+ "redline": 4900,
+ "engine": false,
+ "gears": false,
+ "trim": 16.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "setRpm",
+   "type": "value",
+   "value": {
+    "src": "rpm",
+    "scale": 2.0
+   },
+   "comment": "the revs the recordings are played at: the car's times its RPMScalar"
+  },
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "engRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "intRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "inlRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  },
+  {
+   "id": "inrRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 33.5
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.5"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/exh/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/eng/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/on_582.wav",
+     "rpm": 582.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/on_747.wav",
+     "rpm": 747.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/on_933.wav",
+     "rpm": 933.9
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        1.0
+       ],
+       [
+        40.0,
+        1.0
+       ],
+       [
+        48.7,
+        0.0
+       ],
+       [
+        200.0,
+        0.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "intOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/off_582.wav",
+     "rpm": 582.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/off_593.wav",
+     "rpm": 593.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/off_758.wav",
+     "rpm": 758.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/int/off_922.wav",
+     "rpm": 922.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        1.0
+       ],
+       [
+        40.0,
+        1.0
+       ],
+       [
+        48.7,
+        0.0
+       ],
+       [
+        200.0,
+        0.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "inlOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inlOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inl/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inrOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_1108.wav",
+     "rpm": 1108.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_2919.wav",
+     "rpm": 2919.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_4311.wav",
+     "rpm": 4309.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_5856.wav",
+     "rpm": 5858.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_7294.wav",
+     "rpm": 7300.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_7705.wav",
+     "rpm": 7709.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_8056.wav",
+     "rpm": 8047.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_8359.wav",
+     "rpm": 8357.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_8671.wav",
+     "rpm": 8672.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_8906.wav",
+     "rpm": 8915.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_9167.wav",
+     "rpm": 9172.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_9375.wav",
+     "rpm": 9375.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/on_9745.wav",
+     "rpm": 9747.5
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "inrOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_2208.wav",
+     "rpm": 2208.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_3087.wav",
+     "rpm": 3088.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_3984.wav",
+     "rpm": 3984.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_4921.wav",
+     "rpm": 4921.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_5835.wav",
+     "rpm": 5834.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_6796.wav",
+     "rpm": 6797.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_7851.wav",
+     "rpm": 7851.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_8964.wav",
+     "rpm": 8961.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/honda_e/inr/off_9792.wav",
+     "rpm": 9797.0
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        20.5,
+        0.0
+       ],
+       [
+        37.9,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn",
+    "intOff"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn",
+    "intOff"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  },
+  {
+   "id": "cabinL",
+   "type": "output",
+   "in": [
+    "inlOn",
+    "inlOff"
+   ],
+   "pan": -1
+  },
+  {
+   "id": "cabinR",
+   "type": "output",
+   "in": [
+    "inrOn",
+    "inrOff"
+   ],
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "exhLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "inlLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "inrLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "space": {
+   "value": 0.8,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

@@ -1,0 +1,33 @@
+// Template: an electric motor. A layered hum that follows the motor's speed (a stack of its
+// orders), opening up as you push and darkening as it regenerates; a motor whine an order up,
+// heard under load and regen; a little cabin around it. One fixed gear, no shifts.
+{
+  "name": "Electric motor",
+  "idle": 900, "redline": 7000, "engine": false, "gears": false, "launch": "ev",
+  "trim": 1.6, "clip": 1.3, "highpass": 30,
+  "knobs": {
+    "whine": {"value": 0.5, "min": 0, "max": 1},
+    "pitch": {"value": 1.5, "min": 0.5, "max": 4}
+  },
+  "controls": [
+    {"id": "motor", "comment": "the motor's speed, per second (77 rpm a km/h)", "type": "value", "value": {"src": "motorHz", "clamp": [0, 400], "smooth": 0.05}},
+    {"id": "push", "type": "value", "value": {"src": "power", "clamp": [0, 1], "smooth": [0.05, 0.25]}},
+    {"id": "back", "type": "value", "value": {"src": "regen", "smooth": 0.1}},
+    {"id": "presence", "comment": "heard once moving; quiet at rest", "type": "value", "value": {"src": "kmh", "curve": [[0, 0.25], [8, 0.75], [60, 1]], "smooth": 0.1}}
+  ],
+  "nodes": [
+    {"id": "hum", "type": "stack", "shape": "saw", "ratios": [1, 2, 3, 4], "levels": [1, 0.5, 0.3, 0.18], "voices": 2,
+     "freq": {"mul": ["motor", "pitch"], "offset": 115}, "spread": 8,
+     "gain": {"mul": ["presence", {"add": [{"src": "push", "scale": 0.6}, {"src": "back", "scale": 0.3}], "offset": 0.4}]},
+     "ui": {"x": 40, "y": 40}},
+    {"id": "tone", "type": "filter", "mode": "lowpass", "stages": 2, "in": "hum", "q": 0.9,
+     "freq": {"add": [{"src": "push", "pow": 1.3, "scale": 2400}, {"src": "back", "scale": -250}, {"src": "kmh", "scale": 6}], "offset": 650, "clamp": [250, 6000], "smooth": 0.04},
+     "ui": {"x": 300, "y": 40}},
+    {"id": "whine", "type": "osc", "shape": "sine", "freq": {"src": "motor", "scale": 6, "offset": 120},
+     "gain": {"mul": ["whine", "presence", {"add": [{"src": "push", "scale": 0.12}, {"src": "back", "scale": 0.08}]}]},
+     "ui": {"x": 40, "y": 240}},
+    {"id": "cabin", "type": "space", "in": ["tone", "whine"], "size": 0.12, "decay": 0.25, "mix": 0.15, "damp": 5000,
+     "ui": {"x": 560, "y": 120}},
+    {"id": "out", "type": "output", "in": "cabin", "ui": {"x": 800, "y": 120}}
+  ]
+}

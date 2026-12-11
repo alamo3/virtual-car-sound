@@ -1,0 +1,49 @@
+// my_patch, layered: the same five-cylinder pulses at its core, with layers that each have one job and
+// move with the driving. Every fade is an amp (a filter's gain does nothing outside peak and shelf modes).
+//   body    the pulses through a pipe (a comb tuned to the firing rate) and the lowpass: the weight
+//   growl   the pulses, a band at 3-6x the firing rate, lopsided distortion: only on load
+//   intake  noise beating with the firings: a breath that grows with load
+//   burble  dropped and banging firings off the pedal: the overrun crackle
+//   road, wind   only when moving
+{
+  "name": "My patch, layered",
+  "idle": 900,
+  "redline": 7000,
+  "highpass": 40,
+  "trim": 1.1,
+  "clip": 1.3,
+  "controls": [
+    {"id": "fireHz", "type": "value", "value": {"mul": ["rpmHz", 2.5]}, "comment": "firings a second: a five fires 2.5 times a turn"},
+    {"id": "push", "type": "value", "value": {"src": "load", "smooth": [0.04, 0.25]}, "comment": "load, eased: what the layers follow"},
+    {"id": "lift", "type": "value", "value": {"src": "overrun", "smooth": [0.05, 0.4]}, "comment": "off the pedal, eased"}
+  ],
+  "nodes": [
+    {"id": "out", "type": "output", "in": [{"from": "body", "gain": 1}, {"from": "growl", "gain": 1.6}, {"from": "intake", "gain": 1.4}, {"from": "burble", "gain": 2}, {"from": "road", "gain": 0.7}, {"from": "wind", "gain": 0.6}], "ui": {"x": 1700, "y": 300}},
+    {"id": "exhaust_pulses", "type": "pulses", "freq": "fireHz", "pattern": [1, 0.95, 1.02, 0.92, 1.05], "attack": {"div": [0.08, "fireHz"]}, "decay": {"div": [0.35, "fireHz"]}, "jitter": 0.02, "ampJitter": 0.08, "noise": 0.02, "gain": {"src": "push", "curve": [[0, 0.7], [1, 1.4]]}, "comment": "your pulses, unchanged: the five's firings", "ui": {"x": 0, "y": 240}},
+    {"id": "pipe", "type": "delay", "in": "exhaust_pulses", "max": 40, "time": {"div": [1000, "fireHz"], "clamp": [2, 35]}, "feedback": 0.45, "damp": 2200, "mix": 0.45, "comment": "a comb tuned to the firing rate: the pipe ringing with the engine", "ui": {"x": 260, "y": 40}},
+    {"id": "exhaust_filter", "type": "filter", "mode": "lowpass", "in": "pipe", "q": 0.707, "freq": {"mul": [{"src": "rpm", "curve": [[900, 450], [7000, 2200]]}, {"src": "push", "curve": [[0, 0.75], [1, 1.25]]}]}, "comment": "your lowpass, opening a little more with load", "ui": {"x": 520, "y": 40}},
+    {"id": "body", "type": "filter", "mode": "lowshelf", "in": "exhaust_filter", "freq": {"src": "rpm", "curve": [[900, 160], [7000, 350]]}, "gain": {"src": "push", "curve": [[0, 3], [1, 6]]}, "comment": "your low shelf (this one's gain works: it's a shelf)", "ui": {"x": 780, "y": 40}},
+    {"id": "growl_band", "type": "filter", "mode": "bandpass", "in": "exhaust_pulses", "q": 0.9, "stages": 1, "freq": {"mul": ["fireHz", {"src": "push", "curve": [[0, 3], [1, 6]]}], "clamp": [200, 1600]}, "comment": "the pulses' upper harmonics, higher as you push", "ui": {"x": 260, "y": 300}},
+    {"id": "growl_drive", "type": "shaper", "mode": "asym", "in": "growl_band", "bias": 0.35, "drive": {"src": "push", "curve": [[0, 1.5], [1, 5]]}, "gain": 0.5, "comment": "lopsided distortion: the grit of effort", "ui": {"x": 520, "y": 300}},
+    {"id": "growl_tone", "type": "filter", "mode": "lowpass", "in": "growl_drive", "freq": {"src": "push", "curve": [[0, 1200], [1, 3200]]}, "comment": "keeps the grit from fizzing", "ui": {"x": 780, "y": 300}},
+    {"id": "growl", "type": "amp", "in": "growl_tone", "gain": {"src": "push", "curve": [[0, 0.05], [0.4, 0.4], [1, 1]]}, "comment": "only there on load", "ui": {"x": 1040, "y": 300}},
+    {"id": "firings", "type": "firings", "freq": "fireHz", "pattern": [1, 0.95, 1.02, 0.92, 1.05], "jitter": 0.02, "ampJitter": 0.15, "comment": "the same rhythm, as events: drives the intake's beat and the burble", "ui": {"x": 0, "y": 600}},
+    {"id": "kick", "type": "burst", "in": "firings", "decay": 0.004, "ui": {"x": 260, "y": 600}},
+    {"id": "throb", "type": "follow", "in": "kick", "attack": 0.001, "release": 0.015, "gain": 3, "comment": "the firings as a pulsing level", "ui": {"x": 520, "y": 600}},
+    {"id": "intake_noise", "type": "noise", "color": "pink", "ui": {"x": 260, "y": 480}, "gain": 0.4},
+    {"id": "intake_filter", "type": "filter", "mode": "bandpass", "in": "intake_noise", "q": 1.2, "stages": 2, "freq": {"src": "rpm", "curve": [[900, 240], [7000, 900]]}, "comment": "your intake band", "ui": {"x": 520, "y": 480}},
+    {"id": "intake_beat", "type": "amp", "in": "intake_filter", "mod": "throb", "bias": 0.3, "comment": "the noise beating with the firings, not a steady hiss", "ui": {"x": 780, "y": 480}},
+    {"id": "intake", "type": "amp", "in": "intake_beat", "gain": {"src": "push", "curve": [[0, 0.05], [1, 0.5]]}, "comment": "your intake fade, now as an amp so it works", "ui": {"x": 1040, "y": 480}},
+    {"id": "misfire", "type": "misfire", "in": "firings", "chance": {"src": "lift", "curve": [[0, 0], [1, 0.25]]}, "ui": {"x": 260, "y": 760}},
+    {"id": "bangs", "type": "pops", "in": "misfire", "chance": {"src": "lift", "curve": [[0, 0], [1, 0.07]]}, "gain": 3, "comment": "fuel lighting in the pipe, only off the pedal", "ui": {"x": 520, "y": 760}},
+    {"id": "crackle", "type": "burst", "in": "bangs", "decay": 0.012, "noise": 0.7, "ui": {"x": 780, "y": 760}},
+    {"id": "crackle_tone", "type": "filter", "mode": "bandpass", "in": "crackle", "freq": 700, "q": 0.8, "ui": {"x": 1040, "y": 760}},
+    {"id": "burble", "type": "amp", "in": "crackle_tone", "gain": {"src": "lift", "curve": [[0, 0], [0.2, 0.5], [1, 1]]}, "comment": "the overrun layer: silent on the pedal", "ui": {"x": 1300, "y": 760}},
+    {"id": "road_noise", "type": "noise", "color": "brown", "seed": 888, "ui": {"x": 260, "y": 920}},
+    {"id": "road_filter", "type": "filter", "mode": "lowpass", "in": "road_noise", "stages": 2, "freq": {"src": "kmh", "curve": [[0, 120], [80, 180], [160, 260]]}, "ui": {"x": 520, "y": 920}},
+    {"id": "road", "type": "amp", "in": "road_filter", "gain": {"src": "kmh", "curve": [[0, 0], [20, 0.1], [80, 0.5], [160, 0.8]]}, "comment": "your road fade, as an amp: silent standing still", "ui": {"x": 780, "y": 920}},
+    {"id": "wind_noise", "type": "noise", "color": "pink", "seed": 777, "ui": {"x": 260, "y": 1060}},
+    {"id": "wind_filter", "type": "filter", "mode": "bandpass", "in": "wind_noise", "q": 0.8, "stages": 2, "freq": {"src": "kmh", "curve": [[0, 250], [60, 400], [160, 800]]}, "ui": {"x": 520, "y": 1060}},
+    {"id": "wind", "type": "amp", "in": "wind_filter", "gain": {"src": "kmh", "curve": [[0, 0], [30, 0.04], [80, 0.3], [160, 0.65]]}, "comment": "your wind fade, as an amp", "ui": {"x": 780, "y": 1060}}
+  ]
+}

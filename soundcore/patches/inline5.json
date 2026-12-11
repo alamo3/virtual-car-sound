@@ -1,0 +1,75 @@
+// An inline-5: an odd number of cylinders, so the firing never quite settles into a tone (2.5
+// pulses a revolution, each a little different). Smooth firing pulses, as wide as the crank angle
+// between firings, ring the exhaust's pipe modes, get rasp from an asymmetric shaper and a short
+// tube, and they ring an intake resonance under load. Off the pedal it burbles (burble: a misfire
+// block dropping firings) and pops (bangs: a pops block, some firings banging -- fuel lighting in
+// the exhaust -- made a sharper sound of their own by bang), out of the same pipes, in the engine's
+// own rhythm -- more for a while after a hard lift (the crackle envelope). An upshift barks.
+// The firings: firings (when, and how loud) -> burble (some dropped) -> fire (each one's sound), and
+// burble -> bangs (some of those banging) -> bang (their sound, sharper).
+// No noise anywhere: everything you hear is the firings.
+// Knobs: rasp (the shaper's drive), pops (how much it burbles and bangs), and macros named for what
+// you hear, each leaving the sound as tuned at 0.5: depth (the pipes, the silencer's body and the
+// bass lower and fuller), brightness (the exhaust's top end: the body filter and the firings' edges),
+// roughness (how uneven firing to firing), induction (the intake's roar on the pedal).
+// Tuned against analysis/engine_distortion (no steady hiss, no DC into the shaper, a gentle comb), and
+// off load against real engines' octave balance: sharp firing edges, the energy at 250-500 Hz and on
+// up to 8 kHz, not a fundamental thump (which was the toy).
+{
+  "name": "Inline-5",
+  "idle": 800, "redline": 7200, "engine": true, "gears": true,
+  "trim": 4.0, "clip": 1.3, "highpass": 25,
+  "knobs": {
+    "rasp": {"value": 0.5, "min": 0, "max": 1},
+    "pops": {"value": 0.6, "min": 0, "max": 1},
+    "depth": {"value": 0.5, "min": 0, "max": 1},
+    "brightness": {"value": 0.5, "min": 0, "max": 1},
+    "roughness": {"value": 0.5, "min": 0, "max": 1},
+    "induction": {"value": 0.5, "min": 0, "max": 1}
+  },
+  "controls": [
+    {"id": "fireHz", "type": "value", "value": {"src": "rpm", "scale": 0.0416667}},
+    {"id": "open", "type": "value", "value": {"add": [{"src": "load", "scale": 0.75}, {"src": "rpmN", "scale": 0.25}], "smooth": [0.02, 0.08]}},
+    {"id": "bark", "type": "env", "on": "shift", "attack": 0.03, "hold": 0.02, "decay": 0.25},
+    {"id": "crackle", "type": "env", "on": "liftoff", "attack": 0.01, "hold": {"src": "pops", "range": [0.3, 1.5]}, "decay": 1.0},
+    {"id": "drift", "type": "wander", "rate": 0.7},
+    {"id": "deepen", "type": "value", "comment": "depth: x1.3 higher .. x1 .. x0.75 lower (the pipes, the silencer's body)",
+     "value": {"src": "depth", "curve": [[0, 1.3], [0.5, 1], [1, 0.75]]}},
+    {"id": "edge", "type": "value", "comment": "brightness: the firings' edges x1.4 softer .. x1 .. x0.7 sharper",
+     "value": {"src": "brightness", "curve": [[0, 1.4], [0.5, 1], [1, 0.7]]}},
+    {"id": "air", "type": "value", "comment": "brightness: the body filter x0.6 darker .. x1 .. x1.6 opener",
+     "value": {"src": "brightness", "curve": [[0, 0.6], [0.5, 1], [1, 1.6]]}},
+    {"id": "uneven", "type": "value", "comment": "roughness: the firings' jitter x0.3 .. x1 .. x2.2",
+     "value": {"src": "roughness", "curve": [[0, 0.3], [0.5, 1], [1, 2.2]]}},
+    {"id": "roar", "type": "value", "comment": "induction: the intake x0 (none) .. x1 .. x2.5",
+     "value": {"src": "induction", "curve": [[0, 0], [0.5, 1], [1, 2.5]]}}
+  ],
+  "nodes": [
+    {"id": "firings", "type": "firings", "freq": "fireHz", "pattern": [1, 0.8, 0.95, 0.7, 0.9],
+     "jitter": {"mul": [{"src": "load", "range": [0.012, 0.004]}, "uneven"]}, "ampJitter": {"mul": [{"src": "load", "range": [0.2, 0.1]}, "uneven"]},
+     "gain": {"mul": [{"src": "open", "range": [0.65, 1]}, {"src": "shifting", "scale": -0.8, "offset": 1}, {"src": "bark", "scale": 0.5, "offset": 1}]}},
+    {"id": "burble", "type": "misfire", "in": "firings", "chance": {"mul": ["overrun", {"src": "pops", "range": [0.05, 0.3]}]}},
+    {"id": "fire", "type": "burst", "in": "burble",
+     "decay": {"mul": [{"div": [{"src": "load", "range": [0.15, 0.1]}, {"src": "fireHz", "clamp": [10, 1000]}], "clamp": [0.0004, 0.0025]}, "edge"]},
+     "attack": {"mul": [{"div": [{"src": "load", "range": [0.002, 0.05]}, {"src": "fireHz", "clamp": [10, 1000]}], "clamp": [0.00002, 0.0012]}, "edge"]}},
+    {"id": "bangs", "type": "pops", "in": "burble", "chance": {"mul": ["overrun", "pops", {"src": "crackle", "scale": 0.3, "offset": 0.04}]},
+     "gain": {"src": "pops", "range": [1.8, 4.6]}},
+    {"id": "bang", "type": "burst", "in": "bangs", "decay": 0.0006,
+     "attack": {"div": [{"src": "load", "range": [0.002, 0.05]}, {"src": "fireHz", "clamp": [10, 1000]}], "clamp": [0.00002, 0.00054]}},
+    {"id": "pipes", "type": "resonator", "in": ["fire", "bang"], "freq": {"src": "deepen", "scale": 92}, "decay": 0.02, "ratios": [1, 2.04, 3.1, 4.3, 6.2], "levels": [1, 0.55, 0.35, 0.2, 0.1], "gain": 0.01},
+    {"id": "body", "type": "filter", "mode": "lowpass", "in": ["fire", "bang", "pipes"], "q": 0.9, "stages": 1,
+     "freq": {"mul": [{"add": [{"src": "open", "range": [1, 1]}, {"mul": ["crackle", "pops"], "scale": 0.6}]}, {"src": "rpmN", "range": [5000, 12000]}, "air"]}},
+    {"id": "pre", "type": "amp", "in": "body", "gain": 0.25},
+    {"id": "rasp", "type": "shaper", "mode": "asym", "in": "pre", "drive": {"src": "rasp", "range": [0.6, 2.5]}, "bias": 0.25, "mix": 0.75, "gain": 0.9},
+    {"id": "boxy", "type": "filter", "mode": "peak", "in": "rasp", "freq": {"src": "deepen", "scale": 450}, "q": 0.8, "gain": {"src": "load", "range": [10, 2]},
+     "comment": "the silencer's body: where a real exhaust's energy is (250-500 Hz), strongest off load"},
+    {"id": "thin", "type": "filter", "mode": "lowshelf", "in": "boxy", "freq": 140, "q": 0.7,
+     "gain": {"add": [{"src": "load", "range": [-12, 0]}, {"src": "depth", "range": [-5, 5]}]},
+     "comment": "light load: the firing's fundamental down, so it isn't a putt-putt"},
+    {"id": "tube", "type": "delay", "in": "thin", "time": 2.7, "feedback": 0.3, "damp": 2800, "mix": 0.2, "max": 10},
+    {"id": "exhaust", "type": "output", "in": "tube", "gain": {"src": "open", "pow": 1.2, "range": [1.0, 1]}, "pan": {"src": "drift", "scale": 0.08}},
+
+    {"id": "intakeRes", "type": "resonator", "in": ["fire", "bang"], "freq": {"src": "rpm", "scale": 0.45, "clamp": [300, 3200]}, "decay": 0.004, "gain": 0.5},
+    {"id": "intake", "type": "output", "in": "intakeRes", "gain": {"mul": ["load", {"src": "rpmN", "range": [0.3, 1]}, "roar"], "scale": 0.25, "smooth": 0.05}, "pan": 0.15}
+  ]
+}

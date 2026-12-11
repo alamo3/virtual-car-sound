@@ -1,0 +1,987 @@
+// Ford Electric Supervan, electric (game sets): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it; put together from the sets' own settings (levels, curves; loops at steady revs, the sweep while they move).
+//   exh: 20 loops (10 on, 10 off, 0 idle), the set's settings
+//   eng: 20 loops (10 on, 10 off, 0 idle), the set's settings
+//   int: 8 loops (8 on, 0 off, 0 idle), 8 silent left out, the set's settings
+//   inl: 20 loops (10 on, 10 off, 0 idle), the set's settings
+//   inr: 20 loops (10 on, 10 off, 0 idle), the set's settings
+{
+ "name": "Ford Electric Supervan, electric (game sets)",
+ "idle": 939,
+ "redline": 21100,
+ "engine": false,
+ "gears": false,
+ "trim": 16.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "engRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "intRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 67.0
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 1"
+  },
+  {
+   "id": "inlRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "inrRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/exh/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/eng/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_2039.wav",
+     "rpm": 2041.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_4932.wav",
+     "rpm": 4934.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_7808.wav",
+     "rpm": 7813.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_10701.wav",
+     "rpm": 10702.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_13618.wav",
+     "rpm": 13630.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_16295.wav",
+     "rpm": 16313.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_18742.wav",
+     "rpm": 18745.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/int/on_21143.wav",
+     "rpm": 21163.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.8,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "inlOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inlOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inl/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inrOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "inrOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/supervan/inr/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff",
+    "intOn"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  },
+  {
+   "id": "cabinL",
+   "type": "output",
+   "in": [
+    "inlOn",
+    "inlOff"
+   ],
+   "pan": -1
+  },
+  {
+   "id": "cabinR",
+   "type": "output",
+   "in": [
+    "inrOn",
+    "inrOff"
+   ],
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "exhLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 0.063,
+   "min": 0,
+   "max": 2
+  },
+  "inlLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "inrLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "space": {
+   "value": 0.8,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

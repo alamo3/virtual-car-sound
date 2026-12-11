@@ -1,0 +1,23 @@
+{
+  "name": "New patch",
+  "idle": 900,
+  "redline": 7000,
+  "controls": [],
+  "nodes": [
+    {"id": "out", "type": "output", "in": [{"gain": 1, "from": "exhaust_low_shelf"}, {"from": "low_noise_filter", "gain": 0.8}, {"from": "intake_filter", "gain": 0.7}, {"from": "road_filter", "gain": 0.7}, {"from": "wind_filter", "gain": 0.6}], "ui": {"x": 1080, "y": 48}},
+    {"id": "intake_noise", "color": "pink", "type": "noise", "ui": {"x": -72, "y": 24}},
+    {"q": 1.2, "id": "intake_filter", "mode": "bandpass", "in": "intake_noise", "freq": {"curve": [[900, 240], [7000, 900]], "src": "rpm"}, "type": "filter", "stages": 2, "gain": {"curve": [[0, 0.02], [1, 0.4]], "src": "load"}},
+    {"freq": {"mul": ["rpmHz", 2.5]}, "boostDecay": {"div": [0.12, {"mul": ["rpmHz", 2.5]}]}, "skip": 0, "ampJitter": 0.08, "jitter": 0.02, "noise": 0.02, "id": "exhaust_pulses", "attack": {"div": [0.08, {"mul": ["rpmHz", 2.5]}]}, "decay": {"div": [0.35, {"mul": ["rpmHz", 2.5]}]}, "pattern": [1, 0.95, 1.02, 0.92, 1.05], "boost": 0, "boostGain": 3, "gain": {"src": "load", "curve": [[0, 0.7], [1, 1.4]]}, "type": "pulses", "ui": {"x": 0, "y": 240}},
+    {"type": "filter", "mode": "lowpass", "freq": {"curve": [[900, 450], [7000, 2200]], "src": "rpm"}, "q": 0.707, "id": "exhaust_filter", "in": "exhaust_pulses", "stages": 1, "ui": {"x": 216, "y": -144}},
+    {"type": "noise", "color": "brown", "id": "low_noise"},
+    {"q": 1.2, "type": "filter", "gain": {"src": "load", "curve": [[0, 0.15], [1, 0.65]]}, "freq": {"curve": [[900, 160], [7000, 420]], "src": "rpm"}, "id": "low_noise_filter", "stages": 1, "in": "low_noise", "mode": "bandpass"},
+    {"in": "exhaust_filter", "mode": "lowshelf", "id": "exhaust_low_shelf", "freq": {"curve": [[900, 160], [7000, 350]], "src": "rpm"}, "gain": {"curve": [[0, 3], [1, 6]], "src": "load"}, "type": "filter"},
+    {"seed": 777, "type": "noise", "id": "wind_noise", "color": "pink"},
+    {"gain": {"src": "kmh", "curve": [[0, 0], [30, 0.02], [80, 0.15], [160, 0.32]]}, "id": "wind_filter", "mode": "bandpass", "stages": 2, "freq": {"src": "kmh", "curve": [[0, 250], [60, 400], [160, 800]]}, "in": "wind_noise", "q": 0.8, "type": "filter"},
+    {"type": "noise", "seed": 888, "color": "brown", "id": "road_noise"},
+    {"q": 0.707, "mode": "lowpass", "gain": {"src": "kmh", "curve": [[0, 0], [20, 0.05], [80, 0.25], [160, 0.4]]}, "id": "road_filter", "stages": 2, "type": "filter", "freq": {"src": "kmh", "curve": [[0, 120], [80, 180], [160, 260]]}, "in": "road_noise"}
+  ],
+  "highpass": 40,
+  "trim": 1.2,
+  "clip": 1.3
+}

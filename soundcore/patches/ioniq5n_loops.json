@@ -1,0 +1,51 @@
+// Recorded engine: the IONIQ 5 N mod's interior loops (an Assetto Corsa mod, extracted into
+// sounds/extracted/ -- personal use only: this patch needs those files), crossfaded
+// by the revs. On the pedal the on-load loops play, off it the off-load ones; the mod's own shift
+// sounds and a backfire on a lift.
+// Knob synth: 0 plays the recordings as firing-synced grains, 1 resynthesises them as banks of
+// oscillators, cycle by cycle (the loops node's "orders" mode). Turn it to hear one against the other.
+{
+  "name": "IONIQ 5 N (loops)",
+  "idle": 1000, "redline": 7500, "engine": true, "gears": true,
+  "trim": 2.0, "clip": 1.3, "highpass": 25,
+  "knobs": {
+    "synth": {"value": 0, "min": 0, "max": 1}
+  },
+  "controls": [
+    {"id": "on", "type": "value", "value": {"src": "load", "smooth": [0.04, 0.12]}},
+    {"id": "onGain", "type": "value", "value": {"mul": [{"src": "on", "curve": [[0, 0.15], [0.3, 0.7], [1, 1]]}, {"src": "shifting", "scale": -0.3, "offset": 1}]}},
+    {"id": "offGain", "type": "value", "value": {"src": "on", "curve": [[0, 0.9], [0.3, 0.3], [0.6, 0]]}}
+  ],
+  "nodes": [
+    {"id": "onGrains", "type": "loops", "mode": "grains",
+     "loops": [{"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_idle.wav", "rpm": 1000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_3000.wav", "rpm": 3000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_4000.wav", "rpm": 4000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_5500.wav", "rpm": 5500},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_7500.wav", "rpm": 7500}],
+     "gain": {"mul": ["onGain", {"src": "synth", "scale": -1, "offset": 1}]}},
+    {"id": "onOrders", "type": "loops", "mode": "orders",
+     "loops": [{"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_idle.wav", "rpm": 1000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_3000.wav", "rpm": 3000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_4000.wav", "rpm": 4000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_5500.wav", "rpm": 5500},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_on_7500.wav", "rpm": 7500}],
+     "gain": {"mul": ["onGain", "synth"]}},
+    {"id": "offGrains", "type": "loops", "mode": "grains",
+     "loops": [{"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_2500.wav", "rpm": 2500},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_4000.wav", "rpm": 4000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_7500.wav", "rpm": 7500}],
+     "gain": {"mul": ["offGain", {"src": "synth", "scale": -1, "offset": 1}]}},
+    {"id": "offOrders", "type": "loops", "mode": "orders",
+     "loops": [{"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_2500.wav", "rpm": 2500},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_4000.wav", "rpm": 4000},
+               {"file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500ss_off_7500.wav", "rpm": 7500}],
+     "gain": {"mul": ["offGain", "synth"]}},
+    {"id": "engine", "type": "output", "in": ["onGrains", "onOrders", "offGrains", "offOrders"]},
+
+    {"id": "upshift", "type": "sample", "file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/gearup.wav", "loop": false, "on": "shift", "gain": 0.7},
+    {"id": "downshift", "type": "sample", "file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/geardnEXT.wav", "loop": false, "on": "downshift", "gain": 0.7},
+    {"id": "backfire", "type": "sample", "file": "../../sounds/extracted/bsk_hyundai_ioniq5_n/500_backfire4.wav", "loop": false, "on": "liftoff", "gain": 0.6},
+    {"id": "events", "type": "output", "in": ["upshift", "downshift", "backfire"]}
+  ]
+}

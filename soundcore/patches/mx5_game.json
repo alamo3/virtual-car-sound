@@ -1,0 +1,1250 @@
+// Mazda MX-5, inline-4 (game sets): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it; put together from the sets' own settings (levels, curves; loops at steady revs, the sweep while they move).
+//   exh: 18 loops (8 on, 10 off, 0 idle), the set's settings; on sweep 860..7321 rpm; off sweep 871..7113 rpm
+//   eng: 18 loops (8 on, 10 off, 0 idle), the set's settings; on sweep 860..7321 rpm; off sweep 871..7113 rpm
+//   int: 8 loops (8 on, 0 off, 0 idle), 10 silent left out, the set's settings; on sweep 860..7321 rpm
+{
+ "name": "Mazda MX-5, inline-4 (game sets)",
+ "idle": 927,
+ "redline": 7900,
+ "engine": true,
+ "gears": true,
+ "trim": 4.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "setRpm",
+   "type": "value",
+   "value": {
+    "src": "rpm",
+    "scale": 0.9
+   },
+   "comment": "the revs the recordings are played at: the car's times its RPMScalar"
+  },
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "exhMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "exhLag"
+         ]
+        },
+        {
+         "sub": [
+          "exhLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      75.4,
+      0
+     ],
+     [
+      112.3,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 754 rpm/s .. 1 over 1123 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "exhOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "exhMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        860,
+        0
+       ],
+       [
+        1360,
+        1
+       ],
+       [
+        6821,
+        1
+       ],
+       [
+        7321,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "exhOffBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "exhMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        871,
+        0
+       ],
+       [
+        1371,
+        1
+       ],
+       [
+        6613,
+        1
+       ],
+       [
+        7113,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "engLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "engMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "engLag"
+         ]
+        },
+        {
+         "sub": [
+          "engLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      75.4,
+      0
+     ],
+     [
+      112.3,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 754 rpm/s .. 1 over 1123 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "engOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "engMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        860,
+        0
+       ],
+       [
+        1360,
+        1
+       ],
+       [
+        6821,
+        1
+       ],
+       [
+        7321,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "engOffBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "engMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        871,
+        0
+       ],
+       [
+        1371,
+        1
+       ],
+       [
+        6613,
+        1
+       ],
+       [
+        7113,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "intLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "intMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "intLag"
+         ]
+        },
+        {
+         "sub": [
+          "intLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      75.4,
+      0
+     ],
+     [
+      112.3,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 754 rpm/s .. 1 over 1123 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "intOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "intMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        860,
+        0
+       ],
+       [
+        1360,
+        1
+       ],
+       [
+        6821,
+        1
+       ],
+       [
+        7321,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/mx5/exh/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/mx5/exh/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "exhOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_903.wav",
+     "rpm": 903.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_1889.wav",
+     "rpm": 1889.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_3032.wav",
+     "rpm": 3032.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_3823.wav",
+     "rpm": 3823.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_4526.wav",
+     "rpm": 4524.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_5405.wav",
+     "rpm": 5406.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_6291.wav",
+     "rpm": 6288.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/on_7122.wav",
+     "rpm": 7123.3
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "exhOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "exhOffSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/mx5/exh/sweep_off.wav",
+   "cycles": "../../sounds/extracted/fh6_game/mx5/exh/sweep_off_cycles.txt",
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "exhOffBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_834.wav",
+     "rpm": 834.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_922.wav",
+     "rpm": 922.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_1450.wav",
+     "rpm": 1450.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_2109.wav",
+     "rpm": 2108.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_3120.wav",
+     "rpm": 3120.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_4130.wav",
+     "rpm": 4132.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_4921.wav",
+     "rpm": 4919.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_5668.wav",
+     "rpm": 5666.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_6328.wav",
+     "rpm": 6332.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/exh/off_7031.wav",
+     "rpm": 7037.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "exhOffBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "engOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/mx5/eng/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/mx5/eng/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "engOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_903.wav",
+     "rpm": 903.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_1889.wav",
+     "rpm": 1889.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_3032.wav",
+     "rpm": 3032.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_3823.wav",
+     "rpm": 3823.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_4526.wav",
+     "rpm": 4524.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_5405.wav",
+     "rpm": 5406.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_6291.wav",
+     "rpm": 6288.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/on_7122.wav",
+     "rpm": 7123.3
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "engOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "engOffSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/mx5/eng/sweep_off.wav",
+   "cycles": "../../sounds/extracted/fh6_game/mx5/eng/sweep_off_cycles.txt",
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "engOffBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_834.wav",
+     "rpm": 834.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_922.wav",
+     "rpm": 922.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_1450.wav",
+     "rpm": 1450.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_2109.wav",
+     "rpm": 2108.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_3120.wav",
+     "rpm": 3120.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_4130.wav",
+     "rpm": 4132.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_4921.wav",
+     "rpm": 4919.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_5668.wav",
+     "rpm": 5666.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_6328.wav",
+     "rpm": 6332.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/eng/off_7031.wav",
+     "rpm": 7037.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "engOffBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "intOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/mx5/int/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/mx5/int/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "intOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_903.wav",
+     "rpm": 903.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_1889.wav",
+     "rpm": 1889.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_3032.wav",
+     "rpm": 3032.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_3823.wav",
+     "rpm": 3823.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_4526.wav",
+     "rpm": 4524.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_5405.wav",
+     "rpm": 5406.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_6291.wav",
+     "rpm": 6288.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/mx5/int/on_7122.wav",
+     "rpm": 7123.3
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "intOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "mids",
+   "type": "filter",
+   "mode": "peak",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff",
+    "engOnSweep",
+    "engOn",
+    "engOffSweep",
+    "engOff",
+    "intOnSweep",
+    "intOn"
+   ],
+   "freq": 700,
+   "q": 0.24,
+   "gain": {
+    "src": "mids"
+   },
+   "comment": "dB of broad lift about 700 Hz (knob mids; 0: none)"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff",
+    "engOnSweep",
+    "engOn",
+    "engOffSweep",
+    "engOff",
+    "intOnSweep",
+    "intOn"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "mids"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "sweepAt": {
+   "value": 0.4,
+   "min": 0.1,
+   "max": 1
+  },
+  "exhLevel": {
+   "value": 1.189,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 1.189,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 1.189,
+   "min": 0,
+   "max": 2
+  },
+  "mids": {
+   "value": 0,
+   "min": 0,
+   "max": 9.2
+  },
+  "space": {
+   "value": 0.8,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

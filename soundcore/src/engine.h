@@ -6,11 +6,13 @@
 #pragma once
 
 #include <memory>
+#include <vector>
 #include <string>
 
 #include "dct.h"
 #include "dsp.h"
 #include "effects.h"
+#include "patch.h"
 #include "tires.h"
 #include "voices.h"
 
@@ -25,6 +27,8 @@ struct Inputs {
     bool reversing = false;
     float yawRate = 0;          // rad/s, + = turning left (the cornering lean, the tires)
     float revThrottle = -1;     // >= 0: revving in place (the "Rev it" slider), the gearbox set aside
+    float holdRpm = 0;          // > 0: the revs held there (a test bench: load from the pedal, speed as given),
+                                // the gearbox set aside
 };
 
 struct Readout {
@@ -34,6 +38,8 @@ struct Readout {
     int gear = 0;
     bool limiter = false;
     const char* testDrive = nullptr;   // the test drive's stage while one runs
+    int testDriveStage = -1;           // ...and its number (0..TestDrive::STAGES-1), -1 when none runs
+    float testDriveT = 0;              // seconds into it
 };
 
 // how hard the car is working beyond the pedal: uphill it pulls less for the same pedal (port of Effort.kt)
@@ -55,6 +61,10 @@ public:
     float kmh() const { return speed * 3.6f; }
     int motorRpm() const { return (int)(kmh() * 77.5f); }
     const char* stage() const;
+    int stageIndex() const { return stage_; }
+    static constexpr int STAGES = 6;     // the stages it drives through (then "done")
+    static const char* stageName(int i);
+    float t = 0;                         // seconds into it
 private:
     int stage_ = 0;                      // idle, pulling away, hard to 100, off the pedal, braking, idle, done
     float inStage_ = 0;
@@ -65,8 +75,19 @@ public:
     Engine(int sampleRate, const std::string& effectsDir = "");
     ~Engine();
 
-    void setSound(Sound s);
+    void setSound(Sound s);              // PATCH only once a patch is loaded
     Sound sound() const { return sound_; }
+    // loads a patch file and plays it (Sound::PATCH); false, with why in err, if it doesn't
+    // compile -- the sound playing carries on. Call from the thread that renders.
+    bool loadPatch(const std::string& path, std::string* err = nullptr);
+    // plays an already compiled patch (the studio compiles off the audio thread, then hands it over).
+    // Replacing a playing patch of the same rev range (an edit) crossfades from the old one to the
+    // new over XFADE_SEC, the new one run for WARMUP_SEC first (in the state the car's in, its output
+    // thrown away) so its filters, delays and glides have settled -- a structural edit doesn't click.
+    void setPatch(std::unique_ptr<PatchVoice> p);
+    static constexpr float XFADE_SEC = 0.06f, WARMUP_SEC = 0.25f;
+    PatchVoice* patch() { return patch_.get(); }      // the loaded patch (its knobs), or null
+    const SoundInfo& soundInfo() const;  // the playing sound's name, rev range, ...
     void setVolume(float v) { volume_ = v; }
     void setGearshifts(bool on) { gearshifts_ = on; }
     void setActive(bool on) { active_ = on; }      // fades in / out (no clicks)
@@ -90,6 +111,15 @@ private:
     int sr_;
     Sound sound_ = Sound::V8;
     std::unique_ptr<LayeredVoice> voices_[4];
+    std::unique_ptr<PatchVoice> patch_;
+    std::unique_ptr<PatchVoice> oldPatch_;   // fading out under patch_ (setPatch)
+    float xfade_ = 1;                        // 0..1 into the crossfade
+    std::vector<float> xl_, xr_;             // the old patch's block
+    EngineState lastSt_;                     // what the voice was last given, for a new patch's warm-up
+    float lastPedal_ = 0, lastAccel_ = 0, lastMotor_ = 0, lastYaw_ = 0;
+    bool lastRev_ = false;
+    bool haveLast_ = false;
+    SoundInfo patchInfo_{};
     Effects effects_;
     Tires tires_;
     std::unique_ptr<Dct> dct_;

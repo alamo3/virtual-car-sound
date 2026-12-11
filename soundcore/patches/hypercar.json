@@ -1,0 +1,80 @@
+// The Hypercar voice (src/hypercar.cpp) rebuilt as a patch, term for term: the proof that the
+// patch runtime can say what the hand-written voices say. tests/test_core.cpp checks the two
+// stay within a dB of each other over the standard test drive.
+{
+  "name": "Hypercar (patch)",
+  "idle": 1000, "redline": 9000, "engine": false, "gears": true, "launch": "ev",
+  "trim": 2.1, "clip": 1.3, "highpass": 30,
+
+  "controls": [
+    // the core's pitch: two pulses a revolution, from idle up
+    {"id": "f", "type": "value", "value": {"src": "rpm", "scale": 0.0333333, "clamp": [33.3333, 1000]}},
+    // the core's filter opens with revs, and much more with load
+    {"id": "cutoff", "type": "value", "value": {
+      "add": [{"src": "rpmN", "scale": 0.25}, {"mul": ["load", {"src": "rpmN", "scale": 0.6, "offset": 0.4}], "scale": 0.75}],
+      "range": [650, 4200]}},
+    {"id": "coreLevel", "type": "value", "value": {
+      "mul": [{"src": "load", "pow": 1.2, "scale": 0.62, "offset": 0.38},
+              {"src": "rpmN", "scale": 0.4, "offset": 0.6},
+              {"src": "overrun", "scale": -0.85, "offset": 1},
+              {"src": "shifting", "scale": -0.7, "offset": 1}],
+      "scale": 0.45, "smooth": 0.015}},
+    // the FM edge: its index (in cycles) and level grow with load
+    {"id": "index", "type": "value", "value": {
+      "mul": [{"src": "load", "pow": 1.5, "scale": 4}, {"src": "rpmN", "scale": 0.7, "offset": 0.3}], "scale": 0.159155}},
+    {"id": "edgeLevel", "type": "value", "value": {
+      "mul": [{"src": "load", "pow": 2}, {"src": "rpmN", "scale": 0.8, "offset": 0.2}], "scale": 0.22, "smooth": 0.03}},
+    {"id": "subLevel", "type": "value", "value": {
+      "mul": [{"src": "load", "scale": 0.75, "offset": 0.25}, {"src": "overrun", "scale": -0.6, "offset": 1}],
+      "scale": 0.175, "smooth": 0.05}},
+    // the real motor: heard once moving, more with torque (driving or regenerating)
+    {"id": "motorLevel", "type": "value", "value": {
+      "mul": [{"src": "kmh", "scale": 0.125, "clamp": [0, 1]},
+              {"src": {"add": ["load", {"mul": ["overrun", "speedN"], "scale": 0.8}], "clamp": [0, 1]}, "scale": 0.75, "offset": 0.25}],
+      "scale": 0.03, "smooth": 0.05}},
+    {"id": "whistleLevel", "type": "value", "value": {"mul": [{"src": "rpmN", "pow": 2}, "load"], "scale": 0.05, "smooth": 0.08}},
+    // the regen pad: a chord that rises with speed, only off the pedal
+    {"id": "padF", "type": "value", "value": {"src": "speedN", "range": [110, 220]}},
+    {"id": "padLevel", "type": "value", "value": {"mul": ["overrun", {"src": "kmh", "scale": 0.05, "clamp": [0, 1]}], "scale": 0.01, "smooth": 0.3}}
+  ],
+
+  "nodes": [
+    // core: three detuned voices (saw + pulse an octave up), left, centre, right
+    {"id": "saw1", "type": "osc", "shape": "saw", "freq": "f", "detune": -6, "gain": 0.6},
+    {"id": "pulse1", "type": "osc", "shape": "pulse", "freq": "f", "ratio": 2, "detune": -6, "pw": 0.35, "gain": 0.4},
+    {"id": "lp1", "type": "filter", "mode": "lowpass", "freq": "cutoff", "q": 2.2, "in": ["saw1", "pulse1"]},
+    {"id": "core1", "type": "output", "in": "lp1", "gain": {"src": "coreLevel", "scale": 0.75}, "pan": -0.666667},
+
+    {"id": "saw2", "type": "osc", "shape": "saw", "freq": "f", "gain": 0.6},
+    {"id": "pulse2", "type": "osc", "shape": "pulse", "freq": "f", "ratio": 2, "pw": 0.35, "gain": 0.4},
+    {"id": "lp2", "type": "filter", "mode": "lowpass", "freq": "cutoff", "q": 2.2, "in": ["saw2", "pulse2"]},
+    {"id": "core2", "type": "output", "in": "lp2", "gain": {"src": "coreLevel", "scale": 0.5}},
+
+    {"id": "saw3", "type": "osc", "shape": "saw", "freq": "f", "detune": 7, "gain": 0.6},
+    {"id": "pulse3", "type": "osc", "shape": "pulse", "freq": "f", "ratio": 2, "detune": 7, "pw": 0.35, "gain": 0.4},
+    {"id": "lp3", "type": "filter", "mode": "lowpass", "freq": "cutoff", "q": 2.2, "in": ["saw3", "pulse3"]},
+    {"id": "core3", "type": "output", "in": "lp3", "gain": {"src": "coreLevel", "scale": 0.75}, "pan": 0.666667},
+
+    // edge: FM snarl under load
+    {"id": "fmMod", "type": "osc", "freq": "f", "ratio": 3.41},
+    {"id": "fmCar", "type": "osc", "freq": "f", "ratio": 2, "fm": "fmMod", "fmAmount": "index"},
+    {"id": "edgeHp", "type": "filter", "mode": "highpass", "freq": 300, "in": "fmCar"},
+    {"id": "edge", "type": "output", "in": "edgeHp", "gain": {"src": "edgeLevel", "scale": 0.55}, "pan": -0.181818},
+
+    {"id": "subOsc", "type": "osc", "freq": "f", "ratio": 0.5},
+    {"id": "sub", "type": "output", "in": "subOsc", "gain": "subLevel"},
+
+    // the real motor's 8th and 12th orders
+    {"id": "order8", "type": "osc", "freq": "motorHz", "ratio": 8},
+    {"id": "order12", "type": "osc", "freq": "motorHz", "ratio": 12, "gain": 0.45},
+    {"id": "motor", "type": "output", "in": ["order8", "order12"], "gain": "motorLevel"},
+
+    {"id": "whistleOsc", "type": "osc", "freq": "f", "ratio": 11},
+    {"id": "whistle", "type": "output", "in": "whistleOsc", "gain": {"src": "whistleLevel", "scale": 0.6}, "pan": 0.333333},
+
+    {"id": "pad1", "type": "osc", "freq": "padF"},
+    {"id": "pad2", "type": "osc", "freq": "padF", "ratio": 1.5},
+    {"id": "pad3", "type": "osc", "freq": "padF", "ratio": 2},
+    {"id": "pad", "type": "output", "in": ["pad1", "pad2", "pad3"], "gain": "padLevel"}
+  ]
+}

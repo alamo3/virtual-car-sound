@@ -3,19 +3,26 @@
 // cleanly, within the limiter's ceiling, louder pulling than cruising, comfortably in real time.
 //
 //   sc_tests [effects_dir]
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "../tools/drive.h"
 #include "engine.h"
+#include "json.h"
+#include "loopset.h"
+#include "patch.h"
 #include "speedtracker.h"
 
 using namespace sc;
 
 static int failures = 0;
+static std::string syntheticLoop(float rpm, const char* name);   // a made-up engine recording (below)
 #define CHECK(cond, ...) do { if (!(cond)) { std::printf("FAIL %s:%d  ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); failures++; } } while (0)
 
 static void gearboxGentleNeverHuntsOverAnyRevRange() {
@@ -73,36 +80,181 @@ static void testDriveReaches100AndStops() {
     CHECK(left > 1.5f && right < -3.f, "test drive corners %.1f / %.1f", left, right);
 }
 
+// renders the standard drive: the stereo samples, and how much faster than real time
+static std::vector<float> renderDrive(Engine& e, double* realtime = nullptr) {
+    DriveSim sim;
+    const int frames = 256;
+    float dt = frames / 48000.f;
+    std::vector<float> l(frames), r(frames), all;
+    double cpu = 0;
+    for (float t = 0; t < 52; t += dt) {
+        Inputs in = sim.step(t, dt);
+        auto t0 = std::chrono::steady_clock::now();
+        e.render(in, l.data(), r.data(), frames);
+        cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        for (int i = 0; i < frames; ++i) { all.push_back(l[i]); all.push_back(r[i]); }
+    }
+    if (realtime) *realtime = 52.0 / cpu;
+    return all;
+}
+
+static double rmsDb(const std::vector<float>& all, float a, float b) {
+    double en = 0; size_t i0 = (size_t)(a * 48000) * 2, i1 = std::min(all.size(), (size_t)(b * 48000) * 2);
+    for (size_t i = i0; i < i1; ++i) en += all[i] * all[i];
+    return 10 * std::log10(en / std::max<size_t>(1, i1 - i0) + 1e-12);
+}
+
+static void playsCleanly(Engine& e) {
+    const char* name = e.soundInfo().name;
+    double realtime;
+    std::vector<float> all = renderDrive(e, &realtime);
+    bool finite = true;
+    float peak = 0;
+    for (float v : all) { finite &= std::isfinite(v); peak = std::fmax(peak, std::fabs(v)); }
+    double cruise = rmsDb(all, 12, 16), pull = rmsDb(all, 19, 24);
+    std::printf("%-20s peak %.2f, cruise %.1f, hard pull %.1f dBFS, %.0fx real time\n", name, peak, cruise, pull, realtime);
+    CHECK(finite, "%s: not finite", name);
+    CHECK(peak > 0.05f && peak <= 0.891f, "%s: peak %.3f", name, peak);
+    // (a sound made silent at speed -- a pedestrian warning, event sounds -- has no pull to be louder)
+    CHECK(pull > cruise + 2 || (cruise < -90 && pull < -90), "%s: pull %.1f vs cruise %.1f", name, pull, cruise);
+    // the player needs 1x; 4x leaves room for the rest of the Pi (a Pi 3B+ runs these ~6-15x)
+    CHECK(realtime > 4, "%s: only %.1fx real time", name, realtime);
+}
+
 static void everySoundPlaysCleanly(const std::string& fx) {
     for (int k = 0; k < 4; ++k) {
-        Sound snd = (Sound)k;
         Engine e(48000, fx);
-        e.setSound(snd);
-        DriveSim sim;
-        const int frames = 256;
-        float dt = frames / 48000.f;
-        std::vector<float> l(frames), r(frames), all;
-        double cpu = 0;
-        for (float t = 0; t < 52; t += dt) {
-            Inputs in = sim.step(t, dt);
-            auto t0 = std::chrono::steady_clock::now();
-            e.render(in, l.data(), r.data(), frames);
-            cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-            for (int i = 0; i < frames; ++i) { all.push_back(l[i]); all.push_back(r[i]); }
-        }
-        bool finite = true;
-        float peak = 0;
-        for (float v : all) { finite &= std::isfinite(v); peak = std::fmax(peak, std::fabs(v)); }
-        auto rms = [&](float a, float b) { double en = 0; size_t i0 = (size_t)(a * 48000) * 2, i1 = (size_t)(b * 48000) * 2;
-            for (size_t i = i0; i < i1; ++i) en += all[i] * all[i]; return 10 * std::log10(en / (i1 - i0) + 1e-12); };
-        double cruise = rms(12, 16), pull = rms(19, 24), realtime = 52.0 / cpu;
-        std::printf("%-12s peak %.2f, cruise %.1f, hard pull %.1f dBFS, %.0fx real time\n", info(snd).name, peak, cruise, pull, realtime);
-        CHECK(finite, "%s: not finite", info(snd).name);
-        CHECK(peak > 0.05f && peak <= 0.891f, "%s: peak %.3f", info(snd).name, peak);
-        CHECK(pull > cruise + 2, "%s: pull %.1f vs cruise %.1f", info(snd).name, pull, cruise);
-        // the player needs 1x; 4x leaves room for the rest of the Pi (a Pi 3B+ runs these ~6-15x)
-        CHECK(realtime > 4, "%s: only %.1fx real time", info(snd).name, realtime);
+        e.setSound((Sound)k);
+        playsCleanly(e);
     }
+}
+
+// every patch in patches/ (and the studio's templates, in patches/templates/) compiles and plays as
+// cleanly as the built-in sounds
+static void everyPatchPlaysCleanly(const std::string& fx) {
+    int n = 0;
+    std::vector<std::filesystem::path> files;
+    for (const char* dir : {"", "/templates"})
+        for (auto& f : std::filesystem::directory_iterator(std::string(SC_PATCH_DIR) + dir)) files.push_back(f.path());
+    for (auto& path : files) {
+        if (path.extension() != ".json") continue;
+        Engine e(48000, fx);
+        std::string err;
+        bool ok = e.loadPatch(path.string(), &err);
+        if (!ok && err.find("can't read") != std::string::npos && err.find("sounds/extracted") != std::string::npos) {
+            std::printf("skipped %s: its recordings aren't here (%s)\n", path.filename().c_str(), err.c_str());
+            continue;
+        }
+        CHECK(ok, "%s", err.c_str());
+        if (ok) { playsCleanly(e); n++; }
+    }
+    CHECK(n > 0, "no patches in %s", SC_PATCH_DIR);
+}
+
+// the Hypercar patch is the Hypercar voice, said as data: within a dB of it, moment by moment
+static void hypercarPatchMatchesTheVoice() {
+    Engine native(48000), patch(48000);
+    native.setSound(Sound::HYPERCAR); native.skipChime();
+    std::string err;
+    bool ok = patch.loadPatch(std::string(SC_PATCH_DIR) + "/hypercar.json", &err);
+    CHECK(ok, "%s", err.c_str());
+    if (!ok) return;
+    patch.skipChime();
+    std::vector<float> a = renderDrive(native), b = renderDrive(patch);
+    double worst = 0;
+    for (float t = 0.5f; t < 51.5f; t += 0.5f) worst = std::fmax(worst, std::fabs(rmsDb(a, t, t + 0.5f) - rmsDb(b, t, t + 0.5f)));
+    CHECK(worst < 1.0, "hypercar patch strays %.2f dB from the voice", worst);
+}
+
+// a patch that doesn't compile says where and why
+static void patchErrorsSayWhy() {
+    auto err = [](const std::string& text) {
+        std::string e;
+        auto v = compilePatch(text, 48000, "", &e);
+        return v ? std::string("(compiled)") : e;
+    };
+    auto has = [](const std::string& e, const char* what) { return e.find(what) != std::string::npos; };
+    const std::string ok = R"({"nodes": [{"id": "o", "type": "osc", "freq": "rpmHz"}, {"id": "out", "type": "output", "in": "o"}]})";
+    CHECK(err(ok) == "(compiled)", "minimal patch: %s", err(ok).c_str());
+    std::string e = err(R"({"nodes": [{"id": "o", "type": "osc", "frq": 100}, {"id": "out", "type": "output", "in": "o"}]})");
+    CHECK(has(e, "node 'o'") && has(e, "'frq'"), "typo'd field: %s", e.c_str());
+    e = err(R"({"nodes": [{"id": "o", "type": "osc", "freq": "rmp"}, {"id": "out", "type": "output", "in": "o"}]})");
+    CHECK(has(e, "unknown source 'rmp'"), "typo'd source: %s", e.c_str());
+    e = err(R"({"nodes": [{"id": "a", "type": "filter", "in": "b"}, {"id": "b", "type": "filter", "in": "a"}, {"id": "out", "type": "output", "in": "a"}]})");
+    CHECK(has(e, "feeds back"), "loop: %s", e.c_str());
+    e = err(R"({"nodes": [{"id": "o", "type": "osc"}]})");
+    CHECK(has(e, "no output"), "no output: %s", e.c_str());
+    e = err(R"({"nodes": [{"id": "out", "type": "output", "in": "nope"}]})");
+    CHECK(has(e, "no node 'nope'"), "missing input: %s", e.c_str());
+    e = err(R"({"nodes": [{"id": "o", "type": "osc"}, {"id": "out", "type": "output", "in": "o"},)");
+    CHECK(has(e, "line 1"), "bad JSON: %s", e.c_str());
+}
+
+// the catalogue the studio builds its editors from says what the compiler takes: every field of
+// every type compiles at its listed default, and the writer's JSON reads back the same
+static void patchCatalogueMatchesTheCompiler() {
+    auto fieldJson = [](const PatchField& f) -> std::string {
+        char b[64];
+        switch (f.kind) {
+            case PatchField::CHOICE: { std::string c = f.choices; return "\"" + c.substr(0, c.find('|')) + "\""; }
+            case PatchField::FLAG: return f.def != 0 ? "true" : "false";
+            case PatchField::NUMBERS: return std::string("[") + f.choices + "]";
+            case PatchField::EVENTS: return "\"shift\"";
+            case PatchField::TEXT: return "\"x\"";
+            case PatchField::LOOPS: return "[{\"file\": \"" + syntheticLoop(3000, "sc_test_loop_3000.wav") + "\", \"rpm\": 3000}]";
+            default:
+                if (f.kind == PatchField::EXPR && f.choices) return std::string("\"") + f.choices + "\"";
+                std::snprintf(b, sizeof b, "%g", f.def); return b;
+        }
+    };
+    auto withAll = [&](const PatchType& t) {
+        std::string o = std::string("{\"id\": \"x\", \"type\": \"") + t.type + "\"";
+        for (auto& f : t.fields) o += std::string(", \"") + f.name + "\": " + fieldJson(f);
+        return o + "}";
+    };
+    for (auto& t : patchNodeTypes()) {
+        if (std::string(t.type) == "sample" || std::string(t.type) == "sweep") continue;    // need real files (sweep: below)
+        std::string text = "{\"nodes\": [" + withAll(t) + (t.hasOutput ? ", {\"id\": \"out\", \"type\": \"output\", \"in\": \"x\"}" : "") + "]}";
+        std::string e;
+        CHECK(compilePatch(text, 48000, "", &e) != nullptr, "node type %s at its defaults: %s", t.type, e.c_str());
+        json::Value v;
+        CHECK(json::parse(text, v) && json::write(v) == json::write([&] { json::Value w; json::parse(json::write(v), w); return w; }()),
+              "%s: JSON doesn't round-trip", t.type);
+    }
+    for (auto& t : patchControlTypes()) {
+        std::string text = "{\"controls\": [" + withAll(t) + "], \"nodes\": [{\"id\": \"o\", \"type\": \"osc\", \"gain\": \"x\"}, {\"id\": \"out\", \"type\": \"output\", \"in\": \"o\"}]}";
+        std::string e;
+        CHECK(compilePatch(text, 48000, "", &e) != nullptr, "control type %s at its defaults: %s", t.type, e.c_str());
+    }
+    std::string e;
+    auto v = compilePatch(R"({"nodes": [{"id": "o", "type": "osc", "freq": 300, "gain": "load"}, {"id": "out", "type": "output", "in": "o"}]})", 48000, "", &e);
+    CHECK(v && v->setConstant("node:o.freq", 400) && v->setConstant("node:o.detune", 5) && !v->setConstant("node:o.gain", 1),
+          "setConstant: plain numbers (and defaults) only");
+}
+
+// knobs turn live; an envelope fires on the gearbox's shifts
+static void patchKnobsAndEvents() {
+    const std::string text = R"({
+      "knobs": {"level": {"value": 0, "min": 0, "max": 1}},
+      "controls": [{"id": "kick", "type": "env", "on": "shift", "attack": 0, "decay": 0.2}],
+      "nodes": [{"id": "o", "type": "osc", "freq": 200}, {"id": "out", "type": "output", "in": "o", "gain": "level"}]})";
+    std::string err;
+    std::unique_ptr<PatchVoice> v = compilePatch(text, 48000, "", &err);
+    CHECK(v != nullptr, "%s", err.c_str());
+    if (!v) return;
+    std::vector<float> l(256), r(256);
+    EngineState s;
+    s.rpm = 2000;
+    auto loud = [&]() { v->set(s, 0, 0, 0); v->render(l.data(), r.data(), 256); v->render(l.data(), r.data(), 256);
+        float p = 0; for (float x : l) p = std::fmax(p, std::fabs(x)); return p; };
+    CHECK(loud() < 1e-6f, "knob at 0 still sounds");
+    CHECK(v->setKnob("level", 2.f) && !v->setKnob("nope", 1.f), "knobs by name");
+    CHECK(loud() > 0.3f, "knob turned up: silent");
+    CHECK(v->probe("level") == 1.f, "knob not held to its range: %.2f", v->probe("level"));
+    CHECK(v->probe("kick") == 0.f, "envelope fired before a shift");
+    s.shifts = 1;
+    loud();
+    CHECK(v->probe("kick") > 0.6f && v->probe("kick") < 1.f, "envelope didn't fire on the shift: %.2f", v->probe("kick"));
 }
 
 // hosts resend their settings: the same sound again must not reset its gearbox
@@ -215,8 +367,467 @@ static void idleSettles() {
     CHECK(back > -1.0, "not back after the pedal (%.1f dB)", back);
 }
 
+// --- loop sets ---------------------------------------------------------------------------------
+
+// a made-up engine recording: an engine cycle (two turns) at `rpm` drifting 0.3 %, its 2nd crank
+// order strong, the 4th and the 1.5th weaker, each cycle a little louder or softer than the last
+static std::string syntheticLoop(float rpm, const char* name) {
+    const int rate = 44100;
+    const double secs = 5;
+    std::string path = (std::filesystem::temp_directory_path() / name).string();
+    std::ofstream f(path, std::ios::binary);
+    auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
+    auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
+    size_t n = (size_t)(secs * rate);
+    f.write("RIFF", 4); u32(36 + n * 2); f.write("WAVEfmt ", 8);
+    u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16);
+    f.write("data", 4); u32(n * 2);
+    double ph = 0, amp = 1;
+    uint32_t seed = 12345;
+    for (size_t i = 0; i < n; ++i) {
+        double t = (double)i / rate;
+        double fc = rpm / 120.0 * (1 + 0.003 * std::sin(2 * M_PI * 0.4 * t));   // cycles a second
+        double before = ph;
+        ph += fc / rate;
+        if (std::floor(ph) != std::floor(before)) { seed = seed * 1664525u + 1013904223u; amp = 0.85 + 0.3 * (seed >> 8) / 16777216.0; }
+        double c = 2 * M_PI * ph;
+        double y = amp * (0.30 * std::sin(4 * c) + 0.12 * std::sin(8 * c + 1.0) + 0.06 * std::sin(3 * c + 2.0));
+        int16_t v = (int16_t)std::lround(y * 32767);
+        f.write((const char*)&v, 2);
+    }
+    return path;
+}
+
+// how strong frequency hz is in x[a..b), dB of its amplitude / 2 (Goertzel over 0.2 s windows, averaged:
+// wide enough a bin to hold a recording's slow drift in the revs)
+static double toneDb(const std::vector<float>& x, size_t a, size_t b, double hz, int sr) {
+    const size_t win = (size_t)(0.2 * sr);
+    double w = 2 * M_PI * hz / sr, c = 2 * std::cos(w), sum = 0;
+    int n = 0;
+    for (size_t s = a; s + win <= b; s += win, ++n) {
+        double s1 = 0, s2 = 0;
+        for (size_t i = s; i < s + win; ++i) { double s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+        sum += (s1 * s1 + s2 * s2 - c * s1 * s2) / ((double)win * win);
+    }
+    return 10 * std::log10(sum / std::max(1, n) + 1e-20);
+}
+
+static std::vector<float> playLoops(const std::string& path, const char* mode, float labelRpm, float rpm, std::string* err, float formant = 0.6f,
+                                    float seconds = 3) {
+    char text[1024];
+    std::snprintf(text, sizeof text, R"({"highpass": 0, "nodes": [{"id": "e", "type": "loops", "mode": "%s", "life": 0, "formant": %g,
+        "loops": [{"file": "%s", "rpm": %g}]}, {"id": "out", "type": "output", "in": "e"}]})", mode, formant, path.c_str(), labelRpm);
+    auto v = compilePatch(text, 48000, "", err);
+    std::vector<float> out;
+    if (!v) return out;
+    v->volume = 1.f;
+    EngineState s;
+    s.rpm = rpm;
+    s.load = 1;
+    std::vector<float> l(256), r(256);
+    for (int i = 0; i < 48000 * seconds / 256; ++i) {
+        v->set(s, 1, 0, 0);
+        v->render(l.data(), r.data(), 256);
+        out.insert(out.end(), l.begin(), l.end());
+    }
+    return out;
+}
+
+// the analysis finds the true revs (not the label's) and every cycle's orders
+static void loopAnalysisFindsTheRevsAndOrders() {
+    std::string path = syntheticLoop(3000, "sc_test_loop_3000.wav");
+    std::string err;
+    LoopOptions opt;
+    opt.maxOrders = 256;
+    opt.measureError = true;
+    auto a = analyseLoop(path, 3150, opt, &err);   // labelled 5 % high
+    CHECK(a != nullptr, "%s", err.c_str());
+    if (!a) return;
+    CHECK(std::fabs(a->rpm - 3000) < 6, "measured %.0f rpm, not 3000", a->rpm);
+    CHECK(a->nCycles > 100, "only %d cycles followed", a->nCycles);
+    auto level = [&](int k) {   // its power over the cycles
+        double p = 0;
+        for (int c = 0; c < a->nCycles; ++c) p += std::norm(a->coef[(size_t)c * a->K + k - 1]);
+        return 10 * std::log10(p / a->nCycles + 1e-20);
+    };
+    CHECK(std::fabs(level(4) - 20 * std::log10(0.30)) < 0.5, "order 2: %.1f dB", level(4));
+    CHECK(std::fabs(level(8) - level(4) - 20 * std::log10(0.4)) < 0.5, "order 4 against 2: %.1f dB", level(8) - level(4));
+    CHECK(std::fabs(level(3) - level(4) - 20 * std::log10(0.2)) < 0.5, "order 1.5 against 2: %.1f dB", level(3) - level(4));
+    CHECK(level(5) - level(4) < -30, "order 2.5 isn't there, yet it's %.1f dB", level(5) - level(4));
+    CHECK(a->errorDb < -25, "resynthesis only %.1f dB from it", a->errorDb);
+    // the cycles differ (that's the life in it) and the analysis keeps that
+    double lo = 1e9, hi = 0;
+    for (int c = 0; c < a->nCycles; ++c) { double m = std::abs(a->coef[(size_t)c * a->K + 3]); lo = std::fmin(lo, m); hi = std::fmax(hi, m); }
+    CHECK(hi / lo > 1.15, "every cycle came out the same (%.2f)", hi / lo);
+}
+
+// every mode plays the recording at the engine's revs: the 2nd order moves with them (at 4400 rpm,
+// where none of the recording's orders lands on 100 Hz). Orders with formant 0: kept resonances
+// would move a lone order into the gap below its neighbours (real recordings have no such gaps).
+// Grains as they are, at 3450 rpm: halfway to a loop recorded 1.3 x higher, as far as a loop
+// set stretches them (further, they keep some of a strong order where it was).
+static void loopsFollowTheRevs() {
+    std::string path = syntheticLoop(3000, "sc_test_loop_3000.wav");
+    for (const char* mode : {"grains", "orders", "tape"}) {
+        std::string err;
+        auto same = playLoops(path, mode, 3000, 3000, &err);
+        CHECK(!same.empty(), "%s: %s", mode, err.c_str());
+        if (same.empty()) continue;
+        const bool grains = std::string(mode) == "grains";
+        const float to = grains ? 3450.f : 4400.f;
+        auto up = playLoops(path, mode, 3000, to, &err, grains ? 0.6f : 0.f);
+        size_t a = 24000, b = same.size();
+        double at100 = toneDb(same, a, b, 100, 48000), moved = toneDb(up, a, b, to / 30.0, 48000), stay = toneDb(up, a, b, 100, 48000);
+        CHECK(std::fabs(at100 - 20 * std::log10(0.30 / 2)) < 1.0, "%s: the 2nd order at its own revs: %.1f dB", mode, at100);
+        CHECK(std::fabs(moved - at100) < 2.0, "%s at %.0f rpm: the 2nd order %.1f dB from where it was", mode, to, moved - at100);
+        CHECK(stay < moved - 15, "%s at %.0f rpm: still %.1f dB at 100 Hz", mode, to, stay - moved);
+        float peak = 0;
+        for (float x : up) peak = std::fmax(peak, std::fabs(x));
+        CHECK(peak < 0.8f, "%s: peak %.2f", mode, peak);
+        std::printf("loops %-6s at its revs %+.1f dB, at %.0f rpm the 2nd order %+.1f dB (100 Hz %+.1f dB)\n", mode, at100 - 20 * std::log10(0.15), to, moved - at100, stay - moved);
+    }
+    // resynthesised, the cycles come round again with no click (once the sequence of cycles began with
+    // one whose window was cut off by the start of the recording: a click every time round)
+    {
+        std::string err;
+        auto x = playLoops(path, "orders", 3000, 3000, &err, 0.6f, 12);
+        std::vector<double> worst;
+        for (size_t a = 2; a + 24000 <= x.size(); a += 24000) {
+            double m = 0, s = 0;
+            for (size_t i = a; i < a + 24000; ++i) { double d = std::fabs(x[i] - 2 * x[i - 1] + x[i - 2]); m = std::fmax(m, d); s += d; }
+            worst.push_back(m / (s / 24000));
+        }
+        std::vector<double> sorted = worst;
+        std::sort(sorted.begin(), sorted.end());
+        CHECK(!worst.empty() && sorted.back() < 1.5 * sorted[sorted.size() / 2], "orders: a click as the cycles come round (%.1f against %.1f)",
+              sorted.empty() ? 0 : sorted.back(), sorted.empty() ? 0 : sorted[sorted.size() / 2]);
+    }
+    std::string err;
+    CHECK(playLoops("/nonexistent/x.wav", "grains", 3000, 3000, &err).empty() && err.find("loops[0]") != std::string::npos &&
+          err.find("x.wav") != std::string::npos, "a missing recording says which: %s", err.c_str());
+}
+
+// the cleaner: steady tones through hiss -- the hiss goes, the tones stay as they were
+static void cleanTonesKeepsTheTones() {
+    const int sr = 48000;
+    std::vector<float> x(sr * 4);
+    uint32_t seed = 99;
+    for (size_t i = 0; i < x.size(); ++i) {
+        double t = (double)i / sr;
+        seed = seed * 1664525u + 1013904223u;
+        double hiss = ((seed >> 8) / 16777216.0 - 0.5) * 0.06;
+        x[i] = (float)(0.2 * std::sin(2 * M_PI * 220 * t) + 0.1 * std::sin(2 * M_PI * 1330 * t + 0.4 * std::sin(2 * M_PI * 3 * t)) + hiss);
+    }
+    std::vector<float> y = x;
+    cleanTones(y, sr, 1.f);
+    size_t a = sr / 2, b = x.size() - sr / 2;
+    double t220 = toneDb(y, a, b, 220, sr) - toneDb(x, a, b, 220, sr), t1330 = toneDb(y, a, b, 1330, sr) - toneDb(x, a, b, 1330, sr);
+    double hissX = toneDb(x, a, b, 5000, sr), hissY = toneDb(y, a, b, 5000, sr);
+    std::printf("clean: tones %+.1f / %+.1f dB, hiss at 5 kHz %+.1f dB\n", t220, t1330, hissY - hissX);
+    CHECK(std::fabs(t220) < 0.5 && std::fabs(t1330) < 1.0, "clean moved the tones: %+.1f, %+.1f dB", t220, t1330);
+    CHECK(hissY - hissX < -20, "clean left the hiss: %+.1f dB", hissY - hissX);
+}
+
+// the studio's monitoring: a node alone, a node muted, a node tapped
+static void patchSoloMuteTap() {
+    const std::string text = R"({"highpass": 0, "clip": 0, "nodes": [
+      {"id": "a", "type": "osc", "freq": 200, "gain": 0.5}, {"id": "b", "type": "osc", "freq": 3000, "gain": 0.25},
+      {"id": "lo", "type": "output", "in": "a", "pan": -1}, {"id": "hi", "type": "output", "in": "b", "gain": 2},
+      {"id": "orphan", "type": "osc"}]})";
+    std::string err;
+    auto v = compilePatch(text, 48000, "", &err);
+    CHECK(v != nullptr, "%s", err.c_str());
+    if (!v) return;
+    v->volume = 1.f;
+    const int N = 24000;   // half a second: toneDb looks at 0.2 s at a time
+    std::vector<float> l(N), r(N);
+    EngineState s;
+    auto at = [&](double hz, const std::vector<float>& x) { return toneDb(x, 0, x.size(), hz, 48000); };
+    auto run = [&] { v->set(s, 0, 0, 0); v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N); };
+    run();
+    double a0 = at(200, l), b0 = at(3000, l);
+    CHECK(std::fabs(a0 - 20 * std::log10(0.25)) < 0.5 && std::fabs(b0 - 20 * std::log10(0.5 / 2 * 2 / 2)) < 0.5, "as patched: a %.1f, b %.1f dB", a0, b0);
+    CHECK(v->setSolo("a"), "solo a");
+    run();
+    CHECK(at(3000, l) < -80 && std::fabs(at(200, l) - a0) < 0.5 && std::fabs(at(200, r) - a0) < 0.5, "solo a: b %.1f, a %.1f / %.1f (was %.1f)", at(3000, l), at(200, l), at(200, r), a0);
+    CHECK(v->setSolo("hi"), "solo an output");
+    run();
+    CHECK(at(200, l) < -80 && std::fabs(at(3000, l) - b0) < 0.5, "solo hi: lo %.1f, hi %.1f", at(200, l), at(3000, l));
+    CHECK(!v->setSolo("orphan") && !v->setSolo("nope") && v->setSolo(""), "solo: only nodes that are heard");
+    CHECK(v->setMute("a", true), "mute a");
+    run();
+    CHECK(at(200, l) < -80 && std::fabs(at(3000, l) - b0) < 0.5, "mute a: a %.1f, b %.1f", at(200, l), at(3000, l));
+    v->setMute("a", false);
+    CHECK(v->setTap("b"), "tap b");
+    run();
+    int n = 0;
+    const float* t = v->tapped(&n);
+    std::vector<float> tv(t, t + n);
+    CHECK(n == N && std::fabs(at(3000, tv) - 20 * std::log10(0.25 / 2)) < 0.5 && at(200, tv) < -80, "tap b: %d frames, %.1f dB", n, n ? at(3000, tv) : 0.0);
+    CHECK(std::fabs(at(200, l) - a0) < 0.5, "tapping changed what's heard");
+}
+
+// bypass: a node passes its input straight through (a lowpass that takes a tone away, bypassed,
+// lets it be); only nodes with an input to pass can be
+// the blocks that aren't an engine's: a stack's partials, a follower's envelope, a space's tail;
+// the car's own sources (regen, reverse) and events (start, stop, pullaway, reverse, fired by hand)
+static void patchGeneralBlocks() {
+    std::string err;
+    const int N = 24000;
+    std::vector<float> l(N), r(N);
+    EngineState st;
+    auto make = [&](const std::string& nodes) {
+        auto v = compilePatch(R"({"highpass": 0, "clip": 0, "nodes": [)" + nodes + "]}", 48000, "", &err);
+        CHECK(v != nullptr, "%s", err.c_str());
+        if (v) v->volume = 1.f;
+        return v;
+    };
+    // a stack of 1 and 1.5 at 200 Hz: both partials there, nothing at 2x
+    if (auto v = make(R"({"id": "s", "type": "stack", "freq": 200, "ratios": [1, 1.5]}, {"id": "o", "type": "output", "in": "s"})")) {
+        v->set(st, 0, 0, 0); v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N);
+        double a = toneDb(l, 0, N, 200, 48000), b = toneDb(l, 0, N, 300, 48000), c = toneDb(l, 0, N, 400, 48000);
+        CHECK(a > -20 && b > -20 && c < a - 40, "stack: %.1f / %.1f dB at 200 / 300 Hz, %.1f at 400", a, b, c);
+    }
+    // a wire's own gain: two tones into one input, one at half level -- and turned live
+    if (auto v = make(R"({"id": "a", "type": "osc", "freq": 300, "gain": 0.4}, {"id": "b", "type": "osc", "freq": 700, "gain": 0.4},
+        {"id": "o", "type": "output", "in": [{"from": "a", "gain": 0.5}, "b"]})")) {
+        v->set(st, 0, 0, 0); v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N);
+        double a = toneDb(l, 0, N, 300, 48000), b = toneDb(l, 0, N, 700, 48000);
+        CHECK(std::fabs((b - a) - 6.02) < 0.3, "wire gain: %.1f dB under the other", b - a);
+        CHECK(v->setConstant("wire:o.in.a", 1.f) && !v->setConstant("wire:o.in.zz", 1.f), "wire gain: turned live");
+        v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N);
+        a = toneDb(l, 0, N, 300, 48000); b = toneDb(l, 0, N, 700, 48000);
+        CHECK(std::fabs(b - a) < 0.3, "wire gain turned to 1: %.1f dB apart", b - a);
+    }
+    CHECK(!compilePatch(R"({"nodes": [{"id": "a", "type": "osc"}, {"id": "o", "type": "output", "in": [{"from": "a", "level": 2}]}]})", 48000, "", &err), "a wire's unknown key");
+    err.clear();
+    // a follower ducks a tone under a louder one: tone x (1 - level of the other)
+    if (auto v = make(R"({"id": "t", "type": "osc", "freq": 1000, "gain": 0.5}, {"id": "k", "type": "osc", "freq": 100, "gain": 0.8},
+        {"id": "f", "type": "follow", "in": "k", "gain": -1.2, "release": 0.05}, {"id": "d", "type": "amp", "in": "t", "mod": "f", "bias": 1},
+        {"id": "o", "type": "output", "in": "d"})")) {
+        v->set(st, 0, 0, 0); v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N);
+        double ducked = toneDb(l, 0, N, 1000, 48000);
+        CHECK(ducked < 20 * std::log10(0.5) - 6, "follow: the tone ducked to %.1f dB", ducked);
+    }
+    // a space keeps ringing after its input stops, and dies away over its decay
+    err.clear();
+    if (auto v = compilePatch(R"({"highpass": 0, "clip": 0, "controls": [{"id": "e", "type": "env", "on": "start", "attack": 0.001, "decay": 0.05}],
+        "nodes": [{"id": "n", "type": "noise", "gain": "e"}, {"id": "sp", "type": "space", "in": "n", "mix": 1, "decay": 0.5, "size": 1},
+        {"id": "o", "type": "output", "in": "sp"}]})", 48000, "", &err)) {
+        v->volume = 1.f;
+        float a[240], b[240];
+        auto rms = [&](int) { double e = 0; for (int k = 0; k < 20; ++k) { v->set(st, 0, 0, 0); v->render(a, b, 240); for (float x : a) e += x * x; } return 10 * std::log10(e / 4800.0 + 1e-30); };
+        double first = rms(1), later = rms(1);    // 0..0.1 s, 0.1..0.2 s
+        for (int k = 0; k < 8; ++k) rms(1);
+        double gone = rms(1);                     // 1.0..1.1 s: two decays on
+        CHECK(later > first - 20 && later > -60 && gone < later - 40, "space: %.1f, %.1f, then %.1f dB", first, later, gone);
+    } else CHECK(false, "%s", err.c_str());
+    // an ADSR: up, down to its sustain level, held there while open, released after
+    err.clear();
+    if (auto v = compilePatch(R"({"controls": [{"id": "e", "type": "env", "on": "start", "attack": 0.01, "hold": 0.4, "decay": 0.15,
+        "sustain": 0.5, "release": 0.1}], "nodes": [{"id": "n", "type": "noise", "gain": "e"}, {"id": "o", "type": "output", "in": "n"}]})", 48000, "", &err)) {
+        float a[480], b[480];
+        auto at = [&](float secs) { for (int k = 0; k < (int)(secs * 100); ++k) { v->set(st, 0, 0, 0); v->render(a, b, 480); } return v->probe("e"); };
+        const float peak = at(0.01f), held = at(0.25f), released = at(0.4f);
+        CHECK(peak > 0.8f && std::fabs(held - 0.5f) < 0.03f && released < 0.01f, "env: ADSR %.2f, %.2f, %.3f", peak, held, released);
+    } else CHECK(false, "%s", err.c_str());
+    // the car's sources and events
+    err.clear();
+    if (auto v = compilePatch(R"({"highpass": 0, "clip": 0, "controls": [
+        {"id": "go", "type": "env", "on": "pullaway", "decay": 5}, {"id": "halt", "type": "env", "on": "stop", "decay": 5},
+        {"id": "back", "type": "env", "on": "reverse", "decay": 5}, {"id": "hand", "type": "env", "on": "limiter", "decay": 5}],
+        "nodes": [{"id": "x", "type": "osc", "gain": 0}, {"id": "o", "type": "output", "in": "x"}]})", 48000, "", &err)) {
+        float a[256], b[256];
+        auto at = [&](float kmh, float pedal, float accel, bool rev) {
+            EngineState s; s.speedKmh = kmh;
+            for (int k = 0; k < 40; ++k) { v->set(s, pedal, accel, 0, rev); v->render(a, b, 256); }
+        };
+        at(0, 0, 0, false);
+        CHECK(v->probe("go") < 0.01f && v->probe("regen") < 0.01f && v->probe("moving") == 0.f, "at rest: nothing fired");
+        at(20, 0.5f, 2, false);
+        CHECK(v->probe("go") > 0.3f && v->probe("moving") == 1.f && v->probe("power") > -0.01f, "pulling away fires pullaway");
+        at(40, 0, -3, false);
+        CHECK(v->probe("regen") > 0.8f && v->probe("power") < -0.8f, "off the pedal and slowing: regen %.2f", v->probe("regen"));
+        at(0, 0, 0, false);
+        CHECK(v->probe("halt") > 0.3f, "coming to rest fires stop");
+        at(3, 0, 0, true);
+        CHECK(v->probe("back") > 0.3f && v->probe("reverse") == 1.f, "into reverse fires reverse");
+        CHECK(v->probe("hand") < 0.01f && v->fire("limiter") && !v->fire("nope"), "fire: known events only");
+        at(3, 0, 0, true);
+        CHECK(v->probe("hand") > 0.3f, "an event fired by hand");
+    } else CHECK(false, "%s", err.c_str());
+}
+
+// every field, term and step reports its value: load 0.5, rpm 3000
+static void patchTraces() {
+    std::string err;
+    auto v = compilePatch(R"({"highpass": 0, "clip": 0, "controls": [{"id": "k", "type": "value", "value": {"src": "load", "scale": 2}}],
+      "nodes": [{"id": "a", "type": "osc", "freq": {"mul": [{"src": "load", "range": [100, 300]}, {"src": "rpm", "scale": 0.001}], "offset": 5, "clamp": [0, 1000]}},
+      {"id": "o", "type": "output", "in": "a"}]})", 48000, "", &err);
+    CHECK(v != nullptr, "%s", err.c_str());
+    if (!v) return;
+    EngineState st;
+    st.rpm = 3000; st.load = 0.5f;
+    float l[256], r[256];
+    v->set(st, 0.5f, 0, 0);
+    v->render(l, r, 256);
+    auto near = [](float a, float b) { return std::fabs(a - b) < 1e-3f * std::max(1.f, std::fabs(b)); };
+    float t0 = v->trace("node:a.freq/0"), t0b = v->trace("node:a.freq/0#base"), t0c = v->trace("node:a.freq/0#curve");
+    float t1 = v->trace("node:a.freq/1"), base = v->trace("node:a.freq#base"), off = v->trace("node:a.freq#offset"), all = v->trace("node:a.freq");
+    CHECK(near(t0b, 0.5f) && near(t0c, 200) && near(t0, 200) && near(t1, 3) && near(base, 600) && near(off, 605) && near(all, 605),
+          "traces: %g %g %g %g %g %g %g", t0b, t0c, t0, t1, base, off, all);
+    CHECK(near(v->trace("control:k.value"), 1) && near(v->trace("k"), 1) && near(v->trace("load"), 0.5f), "traces: a control's field, a control, a source");
+    CHECK(near(v->trace("node:a.gain"), 1) && std::isnan(v->trace("node:a.freq#pow")) && std::isnan(v->trace("nope")), "traces: defaults; steps it doesn't have");
+}
+
+static void patchBypass() {
+    std::string err;
+    auto v = compilePatch(R"({"highpass": 0, "clip": 0, "nodes": [{"id": "a", "type": "osc", "freq": 3000, "gain": 0.5},
+      {"id": "lp", "type": "filter", "mode": "lowpass", "freq": 200, "stages": 4, "in": "a"}, {"id": "o", "type": "output", "in": "lp"}]})", 48000, "", &err);
+    CHECK(v != nullptr, "%s", err.c_str());
+    if (!v) return;
+    v->volume = 1.f;
+    const int N = 24000;
+    std::vector<float> l(N), r(N);
+    EngineState st;
+    auto run = [&] { v->set(st, 0, 0, 0); v->render(l.data(), r.data(), N); v->render(l.data(), r.data(), N); return toneDb(l, 0, N, 3000, 48000); };
+    double through = run();
+    CHECK(v->setBypass("lp", true), "bypass lp");
+    double bypassed = run();
+    CHECK(through < -60 && std::fabs(bypassed - 20 * std::log10(0.25)) < 0.5, "bypass: %.1f dB through the lowpass, %.1f bypassed", through, bypassed);
+    v->setBypass("lp", false);
+    CHECK(run() < -60, "bypass off again");
+    CHECK(!v->setBypass("a", true) && !v->setBypass("o", true) && !v->canBypass("a") && v->canBypass("lp"), "bypass: only nodes with an input");
+}
+
+// an edit that replaces the patch (a recompile) crossfades from the old one, so it doesn't click:
+// two sines a quarter-cycle apart, switched mid-tone, change no faster than the tone itself does
+static void patchSwapCrossfades() {
+    auto make = [](const char* phaseNode) {
+        std::string t = std::string(R"({"highpass": 0, "clip": 0, "nodes": [)") + phaseNode +
+                        R"(, {"id": "out", "type": "output", "in": "x"}]})";
+        std::string err;
+        auto v = compilePatch(t, 48000, "", &err);
+        CHECK(v != nullptr, "%s", err.c_str());
+        return v;
+    };
+    // the same tone; the second through a delay of a quarter cycle (and different nodes: a rebuild)
+    auto a = make(R"({"id": "x", "type": "osc", "freq": 200, "gain": 0.3})");
+    auto b = make(R"({"id": "s", "type": "osc", "freq": 200, "gain": 0.3}, {"id": "x", "type": "delay", "in": "s", "time": 1.25, "mix": 1, "feedback": 0})");
+    if (!a || !b) return;
+    Engine e(48000);
+    e.skipChime();
+    e.setCruiseSettle(false);
+    e.setPatch(std::move(a));
+    Inputs in;
+    in.revThrottle = 0;
+    std::vector<float> out;
+    float l[256], r[256];
+    auto run = [&](float secs) { for (int i = 0; i < secs * 48000 / 256; ++i) { e.render(in, l, r, 256); out.insert(out.end(), l, l + 256); } };
+    run(1.5f);
+    size_t at = out.size();
+    e.setPatch(std::move(b));
+    run(0.5f);
+    auto maxStep = [&](size_t from, size_t to) { float m = 0; for (size_t i = from + 1; i < to; ++i) m = std::max(m, std::fabs(out[i] - out[i - 1])); return m; };
+    float steady = maxStep(at - 24000, at), swap = maxStep(at - 256, at + 48000 / 10);
+    float level = 0;
+    for (size_t i = at + 12000; i < at + 24000; ++i) level = std::max(level, std::fabs(out[i]));
+    float before = 0;
+    for (size_t i = at - 12000; i < at; ++i) before = std::max(before, std::fabs(out[i]));
+    CHECK(steady > 1e-4f && swap < 1.5f * steady, "patch swap: steps of %.4f across it, %.4f before", swap, steady);
+    CHECK(std::fabs(20 * std::log10(level / before)) < 0.5, "patch swap: the new one plays at %.2f against %.2f", level, before);
+}
+
+// the firing blocks, one step each: firings -> burst is what pulses is, with nothing random on;
+// misfire drops firings, pops passes only its bangs
+static void firingBlocks() {
+    auto render = [](const std::string& nodes) {
+        std::string err;
+        auto v = compilePatch(R"({"highpass": 0, "clip": 0, "nodes": [)" + nodes + "]}", 48000, "", &err);
+        CHECK(v != nullptr, "%s", err.c_str());
+        std::vector<float> out;
+        if (!v) return out;
+        v->volume = 1.f;
+        EngineState st;
+        float l[256], r[256];
+        for (int i = 0; i < 48000 / 256; ++i) { v->set(st, 0, 0, 0); v->render(l, r, 256); out.insert(out.end(), l, l + 256); }
+        return out;
+    };
+    auto peak = [](const std::vector<float>& x) { float m = 0; for (float v : x) m = std::max(m, std::fabs(v)); return m; };
+    const std::string shape = R"("decay": 0.002, "attack": 0.0003, "gain": 0.5)";
+    auto one = render(R"({"id": "p", "type": "pulses", "freq": 100, "pattern": [1, 0.6], )" + shape + R"(}, {"id": "o", "type": "output", "in": "p"})");
+    auto split = render(R"({"id": "f", "type": "firings", "freq": 100, "pattern": [1, 0.6]}, {"id": "b", "type": "burst", "in": "f", )" + shape +
+                        R"(}, {"id": "o", "type": "output", "in": "b"})");
+    float diff = 0;
+    for (size_t i = 0; i < one.size() && i < split.size(); ++i) diff = std::max(diff, std::fabs(one[i] - split[i]));
+    CHECK(peak(one) > 0.1f && diff < 1e-3f * peak(one), "firings -> burst against pulses (to a sample): %.2g apart (peak %.3f)", diff, peak(one));
+    auto none = render(R"({"id": "f", "type": "firings", "freq": 100}, {"id": "m", "type": "misfire", "in": "f", "chance": 1},
+                          {"id": "b", "type": "burst", "in": "m"}, {"id": "o", "type": "output", "in": "b"})");
+    CHECK(peak(none) == 0.f, "misfire at chance 1: %.3g", peak(none));
+    auto some = render(R"({"id": "f", "type": "firings", "freq": 100}, {"id": "m", "type": "misfire", "in": "f", "chance": 0.5},
+                          {"id": "b", "type": "burst", "in": "m"}, {"id": "o", "type": "output", "in": "b"})");
+    auto all = render(R"({"id": "f", "type": "firings", "freq": 100}, {"id": "b", "type": "burst", "in": "f"}, {"id": "o", "type": "output", "in": "b"})");
+    auto energy = [](const std::vector<float>& x) { double e = 0; for (float v : x) e += v * v; return e; };
+    double frac = energy(some) / energy(all);
+    CHECK(frac > 0.35 && frac < 0.65, "misfire at chance 0.5 kept %.2f of the firings", frac);
+    auto bangs = render(R"({"id": "f", "type": "firings", "freq": 100}, {"id": "p", "type": "pops", "in": "f", "chance": 1, "gain": 3},
+                           {"id": "b", "type": "burst", "in": "p"}, {"id": "o", "type": "output", "in": "b"})");
+    auto quiet = render(R"({"id": "f", "type": "firings", "freq": 100}, {"id": "p", "type": "pops", "in": "f", "chance": 0},
+                           {"id": "b", "type": "burst", "in": "p"}, {"id": "o", "type": "output", "in": "b"})");
+    CHECK(peak(quiet) == 0.f && peak(bangs) > 2.f * peak(all) && peak(bangs) <= 3.01f * peak(all), "pops: none at chance 0 (%.3g); at 1, %.2f x the firings",
+          peak(quiet), peak(bangs) / peak(all));
+}
+
+// a made-up rev sweep, 2000 -> 8000 rpm over 6 s, its cycle starts in a text file beside it; played
+// held at 5000 rpm its strongest tone (order 4 of the cycle... the 2nd of the crank) is where it should be
+static void sweepPlaysAtTheRevsAsked() {
+    const int rate = 48000;
+    const double secs = 6;
+    std::string wav = (std::filesystem::temp_directory_path() / "sc_test_sweep.wav").string();
+    std::string cyc = (std::filesystem::temp_directory_path() / "sc_test_sweep_cycles.txt").string();
+    std::ofstream f(wav, std::ios::binary), c(cyc);
+    auto u32 = [&](uint32_t v) { f.write((const char*)&v, 4); };
+    auto u16 = [&](uint16_t v) { f.write((const char*)&v, 2); };
+    size_t n = (size_t)(secs * rate);
+    f.write("RIFF", 4); u32(36 + n * 2); f.write("WAVEfmt ", 8);
+    u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16);
+    f.write("data", 4); u32(n * 2);
+    double ph = 0;
+    c << 0 << "\n";
+    for (size_t i = 0; i < n; ++i) {
+        double rpm = 2000 + 6000 * (double)i / n, before = ph;
+        ph += rpm / 120.0 / rate;
+        if (std::floor(ph) != std::floor(before)) c << i << "\n";
+        double y = 0.3 * std::sin(2 * M_PI * 4 * ph) + 0.1 * std::sin(2 * M_PI * 7 * ph + 1);
+        int16_t v = (int16_t)std::lround(y * 32767);
+        f.write((const char*)&v, 2);
+    }
+    f.close(); c.close();
+    std::string err;
+    auto v = compilePatch("{\"nodes\": [{\"id\": \"s\", \"type\": \"sweep\", \"file\": \"" + wav + "\", \"cycles\": \"" + cyc +
+                          "\"}, {\"id\": \"out\", \"type\": \"output\", \"in\": \"s\"}]}", 48000, "", &err);
+    CHECK(v != nullptr, "a sweep: %s", err.c_str());
+    if (!v) return;
+    Inputs in;
+    in.holdRpm = 5000;
+    in.pedal = 1;
+    Engine e(48000);
+    e.skipChime();
+    e.setPatch(std::move(v));
+    std::vector<float> x;
+    float l[256], r[256];
+    for (int b = 0; b < 48000 * 3 / 256; ++b) { e.render(in, l, r, 256); if (b > 100) x.insert(x.end(), l, l + 256); }
+    // the strongest tone, by its zero crossings over the last second (order 4 at 5000 rpm: 166.7 Hz)
+    size_t from = x.size() - 48000;
+    int zc = 0;
+    for (size_t i = from + 1; i < x.size(); ++i) zc += (x[i - 1] < 0) != (x[i] < 0);
+    double hz = zc / 2.0;
+    CHECK(std::fabs(hz - 4 * 5000 / 120.0) < 3, "a sweep held at 5000 rpm plays order 4 at %.1f Hz (wanted %.1f)", hz, 4 * 5000 / 120.0);
+}
+
 int main(int argc, char** argv) {
     std::string fx = argc > 1 ? argv[1] : "";
+    sweepPlaysAtTheRevsAsked();
     gearboxGentleNeverHuntsOverAnyRevRange();
     gearboxFlooredBouncesOffTheLimiter();
     gearboxColdIdleSettles();
@@ -227,6 +838,20 @@ int main(int argc, char** argv) {
     cruiseSettles();
     idleSettles();
     everySoundPlaysCleanly(fx);
+    patchErrorsSayWhy();
+    patchKnobsAndEvents();
+    patchCatalogueMatchesTheCompiler();
+    loopAnalysisFindsTheRevsAndOrders();
+    loopsFollowTheRevs();
+    cleanTonesKeepsTheTones();
+    patchSoloMuteTap();
+    patchSwapCrossfades();
+    firingBlocks();
+    patchBypass();
+    patchTraces();
+    patchGeneralBlocks();
+    hypercarPatchMatchesTheVoice();
+    everyPatchPlaysCleanly(fx);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;
 }

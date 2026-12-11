@@ -14,6 +14,7 @@ const SoundInfo& info(Sound s) {
         {"Hypercar", 1000.f, 9000.f, false, true},
         {"Turbofan", 1000.f, 7000.f, false, true},
         {"Warp bubble", 900.f, 6900.f, false, false},
+        {"Patch", 900.f, 7000.f, false, true},    // the loaded patch's own, through Engine::soundInfo()
     };
     return table[(int)s];
 }
@@ -24,6 +25,7 @@ std::unique_ptr<LayeredVoice> makeVoice(Sound s, int sr) {
         case Sound::HYPERCAR: return makeHypercar(sr);
         case Sound::TURBOFAN: return makeJet(sr);
         case Sound::WARP: return makeWarp(sr);
+        case Sound::PATCH: return nullptr;      // from a file: loadPatch
     }
     return nullptr;
 }

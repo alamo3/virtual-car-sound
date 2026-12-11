@@ -2,3 +2,8 @@ __pycache__*
 .venv*
 .vscode*
 android/CarSound.apk
+inbox/
+packs/
+*.vcspack.zip
+studio/build/
+studio/renders/

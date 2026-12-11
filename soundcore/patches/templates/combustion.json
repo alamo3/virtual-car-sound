@@ -1,0 +1,24 @@
+// Template: a combustion engine, four cylinders, built from the firing blocks. The firings, a few
+// dropped off the pedal (the burble), each made a short burst, rung through a pipe and opened up
+// with load. See inline5.json for one carried much further.
+{
+  "name": "Four-cylinder",
+  "idle": 850, "redline": 6800, "engine": true, "gears": true,
+  "trim": 0.16, "clip": 1.3, "highpass": 30,
+  "controls": [
+    {"id": "open", "type": "value", "value": {"src": "load", "pow": 1.3, "smooth": [0.03, 0.15]}}
+  ],
+  "nodes": [
+    {"id": "firings", "type": "firings", "freq": {"src": "rpmHz", "scale": 2}, "pattern": [1, 0.92, 0.97, 0.9],
+     "jitter": 0.03, "ampJitter": 0.08, "gain": {"src": "open", "scale": 0.8, "offset": 0.2}, "ui": {"x": 40, "y": 60}},
+    {"id": "burble", "type": "misfire", "in": "firings", "chance": {"src": "overrun", "scale": 0.15}, "ui": {"x": 260, "y": 60}},
+    {"id": "fire", "type": "burst", "in": "burble", "decay": 0.0025, "attack": 0.0002, "ui": {"x": 480, "y": 60}},
+    {"id": "pipe", "type": "resonator", "in": "fire", "freq": 140, "ratios": [1, 2.1, 3.3], "levels": [1, 0.5, 0.25], "decay": 0.03,
+     "ui": {"x": 700, "y": 60}},
+    {"id": "rasp", "type": "shaper", "mode": "asym", "in": "pipe", "drive": {"src": "open", "range": [1, 2.5]}, "mix": 0.5,
+     "ui": {"x": 920, "y": 60}},
+    {"id": "tone", "type": "filter", "mode": "lowpass", "in": "rasp", "freq": {"src": "open", "range": [900, 4500]},
+     "ui": {"x": 1140, "y": 60}},
+    {"id": "out", "type": "output", "in": "tone", "gain": {"src": "open", "range": [0.55, 1]}, "ui": {"x": 1360, "y": 60}}
+  ]
+}

@@ -1,0 +1,1362 @@
+// Porsche 911 GT3 RS, flat-6 (game sets): a game's loop sets, imported by tools/import_loop_set.py. Personal use only: the
+// recordings are someone else's and can't ship. Per layer, the on loops play on the throttle and the off
+// ones off it; put together from the sets' own settings (levels, curves; loops at steady revs, the sweep while they move).
+//   exh: 27 loops (14 on, 13 off, 0 idle), the set's settings; on sweep 854..8867 rpm; off sweep 712..8566 rpm
+//   eng: 27 loops (14 on, 13 off, 0 idle), the set's settings; on sweep 854..8867 rpm; off sweep 712..8566 rpm
+//   int: 14 loops (14 on, 0 off, 0 idle), 13 silent left out, the set's settings; on sweep 854..8867 rpm
+{
+ "name": "Porsche 911 GT3 RS, flat-6 (game sets)",
+ "idle": 817,
+ "redline": 9200,
+ "engine": true,
+ "gears": true,
+ "trim": 4.0,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "setRpm",
+   "type": "value",
+   "value": {
+    "src": "rpm",
+    "scale": 0.95
+   },
+   "comment": "the revs the recordings are played at: the car's times its RPMScalar"
+  },
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "exhMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "exhLag"
+         ]
+        },
+        {
+         "sub": [
+          "exhLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      74.0,
+      0
+     ],
+     [
+      117.5,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 740 rpm/s .. 1 over 1175 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "exhOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "exhMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        854,
+        0
+       ],
+       [
+        1354,
+        1
+       ],
+       [
+        8367,
+        1
+       ],
+       [
+        8867,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "exhOffBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "exhMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        712,
+        0
+       ],
+       [
+        1212,
+        1
+       ],
+       [
+        8066,
+        1
+       ],
+       [
+        8566,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "engLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "engMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "engLag"
+         ]
+        },
+        {
+         "sub": [
+          "engLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      74.0,
+      0
+     ],
+     [
+      117.5,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 740 rpm/s .. 1 over 1175 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "engOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "engMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        854,
+        0
+       ],
+       [
+        1354,
+        1
+       ],
+       [
+        8367,
+        1
+       ],
+       [
+        8867,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "engOffBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "engMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        712,
+        0
+       ],
+       [
+        1212,
+        1
+       ],
+       [
+        8066,
+        1
+       ],
+       [
+        8566,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "intLag",
+   "type": "value",
+   "value": {
+    "src": "setRpm",
+    "smooth": 0.1
+   }
+  },
+  {
+   "id": "intMove",
+   "type": "value",
+   "value": {
+    "src": {
+     "div": [
+      {
+       "max": [
+        {
+         "sub": [
+          "setRpm",
+          "intLag"
+         ]
+        },
+        {
+         "sub": [
+          "intLag",
+          "setRpm"
+         ]
+        }
+       ]
+      },
+      "sweepAt"
+     ]
+    },
+    "curve": [
+     [
+      74.0,
+      0
+     ],
+     [
+      117.5,
+      1
+     ]
+    ]
+   },
+   "comment": "0 under 740 rpm/s .. 1 over 1175 rpm/s, times the knob sweepAt"
+  },
+  {
+   "id": "intOnBal",
+   "type": "value",
+   "value": {
+    "min": [
+     {
+      "mul": [
+       "intMove",
+       {
+        "src": "setRpm",
+        "curve": [
+         [
+          0.0,
+          0.0
+         ],
+         [
+          2106.7,
+          0.0
+         ],
+         [
+          2323.7,
+          1.0
+         ],
+         [
+          10000.0,
+          1.0
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "src": "setRpm",
+      "curve": [
+       [
+        854,
+        0
+       ],
+       [
+        1354,
+        1
+       ],
+       [
+        8367,
+        1
+       ],
+       [
+        8867,
+        0
+       ]
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/gt3rs/exh/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/gt3rs/exh/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "exhOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        1.259
+       ],
+       [
+        0.402033269405365,
+        0.858
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_1025.wav",
+     "rpm": 1025.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_1523.wav",
+     "rpm": 1524.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_2258.wav",
+     "rpm": 2258.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_2929.wav",
+     "rpm": 2929.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_3612.wav",
+     "rpm": 3611.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_4218.wav",
+     "rpm": 4220.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_4892.wav",
+     "rpm": 4895.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_5537.wav",
+     "rpm": 5538.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_6210.wav",
+     "rpm": 6215.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_6829.wav",
+     "rpm": 6826.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_7382.wav",
+     "rpm": 7383.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_7910.wav",
+     "rpm": 7912.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_8378.wav",
+     "rpm": 8375.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/on_8759.wav",
+     "rpm": 8759.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "exhOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        1.259
+       ],
+       [
+        0.402033269405365,
+        0.858
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "exhOffSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/gt3rs/exh/sweep_off.wav",
+   "cycles": "../../sounds/extracted/fh6_game/gt3rs/exh/sweep_off_cycles.txt",
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "exhOffBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        1.259
+       ],
+       [
+        0.402033269405365,
+        0.858
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_776.wav",
+     "rpm": 776.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_820.wav",
+     "rpm": 820.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_1230.wav",
+     "rpm": 1230.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_2471.wav",
+     "rpm": 2472.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_3101.wav",
+     "rpm": 3100.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_3750.wav",
+     "rpm": 3750.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_4423.wav",
+     "rpm": 4426.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_5068.wav",
+     "rpm": 5070.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_5742.wav",
+     "rpm": 5742.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_6477.wav",
+     "rpm": 6476.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_7344.wav",
+     "rpm": 7346.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/exh/off_8316.wav",
+     "rpm": 8313.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "exhOffBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        1.259
+       ],
+       [
+        0.402033269405365,
+        0.858
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "rpmN",
+      "curve": [
+       [
+        0,
+        1.995
+       ],
+       [
+        0.0996,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "overrun",
+      "curve": [
+       [
+        0,
+        1
+       ],
+       [
+        1,
+        1.413
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "engOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/gt3rs/eng/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/gt3rs/eng/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "engOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_1025.wav",
+     "rpm": 1025.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_1523.wav",
+     "rpm": 1524.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_2258.wav",
+     "rpm": 2258.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_2929.wav",
+     "rpm": 2929.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_3612.wav",
+     "rpm": 3611.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_4218.wav",
+     "rpm": 4220.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_4892.wav",
+     "rpm": 4895.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_5537.wav",
+     "rpm": 5538.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_6210.wav",
+     "rpm": 6215.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_6829.wav",
+     "rpm": 6826.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_7382.wav",
+     "rpm": 7383.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_7910.wav",
+     "rpm": 7912.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_8378.wav",
+     "rpm": 8375.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/on_8759.wav",
+     "rpm": 8759.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "engOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "engOffSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/gt3rs/eng/sweep_off.wav",
+   "cycles": "../../sounds/extracted/fh6_game/gt3rs/eng/sweep_off_cycles.txt",
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "engOffBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_776.wav",
+     "rpm": 776.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_820.wav",
+     "rpm": 820.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_1230.wav",
+     "rpm": 1230.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_2471.wav",
+     "rpm": 2472.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_3101.wav",
+     "rpm": 3100.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_3750.wav",
+     "rpm": 3750.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_4423.wav",
+     "rpm": 4426.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_5068.wav",
+     "rpm": 5070.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_5742.wav",
+     "rpm": 5742.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_6477.wav",
+     "rpm": 6476.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_7344.wav",
+     "rpm": 7346.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/eng/off_8316.wav",
+     "rpm": 8313.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "engOffBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "intOnSweep",
+   "type": "sweep",
+   "file": "../../sounds/extracted/fh6_game/gt3rs/int/sweep_on.wav",
+   "cycles": "../../sounds/extracted/fh6_game/gt3rs/int/sweep_on_cycles.txt",
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "intOnBal",
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm",
+   "xfade": 0.05,
+   "walk": 2.0
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_1025.wav",
+     "rpm": 1025.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_1523.wav",
+     "rpm": 1524.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_2258.wav",
+     "rpm": 2258.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_2929.wav",
+     "rpm": 2929.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_3612.wav",
+     "rpm": 3611.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_4218.wav",
+     "rpm": 4220.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_4892.wav",
+     "rpm": 4895.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_5537.wav",
+     "rpm": 5538.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_6210.wav",
+     "rpm": 6215.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_6829.wav",
+     "rpm": 6826.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_7382.wav",
+     "rpm": 7383.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_7910.wav",
+     "rpm": 7912.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_8378.wav",
+     "rpm": 8375.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/gt3rs/int/on_8759.wav",
+     "rpm": 8759.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": {
+       "sub": [
+        1,
+        "intOnBal"
+       ]
+      },
+      "pow": 0.5
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     }
+    ]
+   },
+   "rpm": "setRpm"
+  },
+  {
+   "id": "mids",
+   "type": "filter",
+   "mode": "peak",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff",
+    "engOnSweep",
+    "engOn",
+    "engOffSweep",
+    "engOff",
+    "intOnSweep",
+    "intOn"
+   ],
+   "freq": 700,
+   "q": 0.24,
+   "gain": {
+    "src": "mids"
+   },
+   "comment": "dB of broad lift about 700 Hz (knob mids; 0: none)"
+  },
+  {
+   "id": "roomSend",
+   "type": "filter",
+   "mode": "highpass",
+   "in": [
+    "exhOnSweep",
+    "exhOn",
+    "exhOffSweep",
+    "exhOff",
+    "engOnSweep",
+    "engOn",
+    "engOffSweep",
+    "engOff",
+    "intOnSweep",
+    "intOn"
+   ],
+   "freq": 220,
+   "stages": 2,
+   "comment": "what the rooms hear: the engine above 220 Hz"
+  },
+  {
+   "id": "roomL",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.33,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "reflections on the left"
+  },
+  {
+   "id": "roomR",
+   "type": "space",
+   "in": "roomSend",
+   "size": 0.47,
+   "decay": 0.22,
+   "damp": 8000,
+   "mix": 1,
+   "gain": {
+    "src": "space"
+   },
+   "comment": "and on the right, a slightly different space"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "mids"
+   ]
+  },
+  {
+   "id": "left",
+   "type": "output",
+   "in": "roomL",
+   "pan": -1
+  },
+  {
+   "id": "right",
+   "type": "output",
+   "in": "roomR",
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "sweepAt": {
+   "value": 0.4,
+   "min": 0.1,
+   "max": 1
+  },
+  "exhLevel": {
+   "value": 0.794,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 0.794,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 0.794,
+   "min": 0,
+   "max": 2
+  },
+  "mids": {
+   "value": 0,
+   "min": 0,
+   "max": 9.2
+  },
+  "space": {
+   "value": 0.8,
+   "min": 0,
+   "max": 1
+  }
+ }
+}

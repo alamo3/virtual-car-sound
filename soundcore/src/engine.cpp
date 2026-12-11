@@ -57,10 +57,12 @@ float Effort::step(float dt, float pedal, float speedMs, float accel) {
 
 // --- TestDrive ---------------------------------------------------------------------------------
 const char* TestDrive::stage() const { return TD_STAGES[stage_]; }
+const char* TestDrive::stageName(int i) { return TD_STAGES[std::clamp(i, 0, STAGES)]; }
 
 bool TestDrive::step(float dt) {
     if (stage_ == 6) return false;
     inStage_ += dt;
+    t += dt;
     float want = stage_ == 1 ? TD_GENTLE_PEDAL : stage_ == 2 ? TD_HARD_PEDAL : 0.f;
     float brake = stage_ == 4 ? TD_BRAKE_MS2 : 0.f;
     pedal += clampf(want - pedal, -TD_PEDAL_PER_SEC * dt, TD_PEDAL_PER_SEC * dt);
@@ -94,10 +96,49 @@ Engine::Engine(int sampleRate, const std::string& effectsDir)
 
 Engine::~Engine() = default;
 
+const SoundInfo& Engine::soundInfo() const { return sound_ == Sound::PATCH ? patchInfo_ : info(sound_); }
+
+bool Engine::loadPatch(const std::string& path, std::string* err) {
+    auto p = sc::loadPatch(path, sr_, err);
+    if (!p) return false;
+    setPatch(std::move(p));
+    return true;
+}
+
+void Engine::setPatch(std::unique_ptr<PatchVoice> p) {
+    if (!p) return;
+    const PatchInfo& pi = p->info();
+    // the same rev range (a patch reloaded as it's edited): keep the gearbox where it is
+    bool sameRange = sound_ == Sound::PATCH && patch_ && patchInfo_.idle == pi.idle && patchInfo_.redline == pi.redline;
+    if (sameRange && haveLast_) {
+        // warm the new one up where the car is, then fade it in over the old
+        p->volume = patch_->volume;
+        constexpr int B = 256;
+        float l[B], r[B];
+        for (int n = 0; n < (int)(WARMUP_SEC * sr_ / B); ++n) {
+            p->set(lastSt_, lastPedal_, lastAccel_, lastMotor_, lastRev_, lastYaw_);
+            p->render(l, r, B);
+        }
+        // already fading from an older one: the newest fades in from where that fade is (the
+        // older one is dropped, at its level then -- rare: edits come slower than XFADE_SEC)
+        oldPatch_ = std::move(patch_);
+        xfade_ = 0;
+    } else {
+        oldPatch_.reset();
+        xfade_ = 1;
+    }
+    patch_ = std::move(p);
+    patchInfo_ = SoundInfo{patch_->info().name.c_str(), pi.idle, pi.redline, pi.isEngine, pi.hasGears};
+    if (sameRange) return;
+    sound_ = Sound::V8;                // so setSound sees a change
+    setSound(Sound::PATCH);
+}
+
 void Engine::setSound(Sound s) {
+    if (s == Sound::PATCH && !patch_) return;
     if (dct_ && s == sound_) return;   // the same sound again (hosts resend settings): keep its gearbox as it is
     sound_ = s;
-    const SoundInfo& in = info(s);
+    const SoundInfo& in = soundInfo();
     dct_ = std::make_unique<Dct>(in.idle, in.redline);
     shiftsSeen_ = downSeen_ = -1;      // a different sound's gearbox: don't hear its count change as a shift
 }
@@ -108,7 +149,7 @@ void Engine::stopTestDrive() { testDrive_.reset(); }
 void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     NoDenormals ftz;
     const float dt = (float)frames / sr_;
-    const SoundInfo& si = info(sound_);
+    const SoundInfo& si = soundInfo();
     Inputs in = inRaw;
     // a test drive stands in for the car while it runs
     if (testDrive_) {
@@ -127,7 +168,15 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     EngineState st;
     if (in.revThrottle >= 0.f) {
         st = neutral_.step(dt, in.revThrottle, si.idle, si.redline);
-    } else if (gearshifts_) {
+    } else if (in.holdRpm > 0.f) {
+        // held steady: glide to the set revs and load (quick, so dragging them sounds smooth)
+        if (directRpm_ <= 0.f) directRpm_ = si.idle;
+        directRpm_ += (std::min(in.holdRpm, si.redline) - directRpm_) * std::min(1.f, dt / 0.08f);
+        directLoad_ += (clamp01(pedal) - directLoad_) * std::min(1.f, dt / 0.05f);
+        st.rpm = directRpm_; st.load = directLoad_; st.gear = 0; st.engaged = directLoad_ > 0.02f;
+        st.speedKmh = kmh; st.throttle = directLoad_;
+        st.overrun = st.engaged ? 0.f : std::min(1.f, clamp01((directRpm_ - si.idle) / (si.redline - si.idle)) + 0.2f);
+    } else if (gearshifts_ && si.hasGears) {   // a patch without gears: one fixed gear, as an electric car
         st = dct_->step(dt, kmh, effortPedal, in.motorRpm);
     } else {
         // one fixed gear: revs follow speed, pushing harder adds revs on top
@@ -148,6 +197,10 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     if (!chimed_) { chimed_ = true; effects_.chime(); }
     Effects::Launch launch = sound_ == Sound::TURBOFAN ? Effects::Launch::BOOM
                            : (sound_ == Sound::HYPERCAR ? Effects::Launch::EV : Effects::Launch::NONE);
+    if (sound_ == Sound::PATCH) {
+        const std::string& pl = patch_->info().launch;
+        launch = pl == "boom" ? Effects::Launch::BOOM : pl == "ev" ? Effects::Launch::EV : Effects::Launch::NONE;
+    }
     effects_.step(dt, kmh, in.hasPedal ? pedal : st.load, in.reversing, launch);
     // shifts made while driving hard get the shift sound; sounds without a torque cut dip under it
     if (st.gear >= 1 && si.hasGears) {
@@ -160,10 +213,10 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
 
     // cruise settle: a steady cruise eases the engine down; any change brings it straight back
     cruisePedal_ += (pedal - cruisePedal_) * (1.f - std::exp(-dt / 2.f));
-    const bool steady = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && !in.reversing && kmh > CRUISE_MIN_KMH &&
+    const bool steady = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && in.holdRpm <= 0.f && !in.reversing && kmh > CRUISE_MIN_KMH &&
                         std::fabs(in.accel) < CRUISE_ACCEL && std::fabs(pedal - cruisePedal_) < CRUISE_PEDAL && st.shifting <= 0.f;
     steadyT_ = steady ? steadyT_ + dt : 0.f;
-    const bool idling = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && !in.reversing &&
+    const bool idling = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && in.holdRpm <= 0.f && !in.reversing &&
                         kmh < IDLE_MAX_KMH && pedal < IDLE_PEDAL;
     idleT_ = idling ? idleT_ + dt : 0.f;
     const float settleTo = idleT_ > IDLE_AFTER_SEC ? std::pow(10.f, IDLE_DB / 20.f)
@@ -177,10 +230,32 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
         st.rpm *= 1.f + CRUISE_LIFE_RPM * life_ * driftRpm;
     }
 
-    LayeredVoice& v = *voices_[(int)sound_];
+    LayeredVoice& v = sound_ == Sound::PATCH ? *patch_ : *voices_[(int)sound_];
     v.volume = vol;
-    v.set(st, in.hasPedal ? pedal : st.throttle, in.accel, (float)std::abs(in.motorRpm));
+    lastSt_ = st; lastPedal_ = in.hasPedal ? pedal : st.throttle; lastAccel_ = in.accel; lastMotor_ = (float)std::abs(in.motorRpm);
+    lastRev_ = in.reversing; lastYaw_ = in.yawRate;
+    haveLast_ = true;
+    v.set(st, lastPedal_, lastAccel_, lastMotor_, lastRev_, lastYaw_);
     v.render(l, r, frames);
+    // a patch replaced by an edit: the old one fades out under the new (equal power: the two are
+    // as good as uncorrelated, their oscillators' phases being where each happens to be)
+    if (oldPatch_ && sound_ == Sound::PATCH) {
+        if ((int)xl_.size() < frames) { xl_.resize(frames); xr_.resize(frames); }
+        oldPatch_->volume = vol;
+        oldPatch_->set(st, lastPedal_, lastAccel_, lastMotor_, lastRev_, lastYaw_);
+        oldPatch_->render(xl_.data(), xr_.data(), frames);
+        const float step = 1.f / (XFADE_SEC * sr_);
+        for (int n = 0; n < frames; ++n) {
+            xfade_ = std::min(1.f, xfade_ + step);
+            float a = std::sin(0.5f * kPi * xfade_), b = std::cos(0.5f * kPi * xfade_);
+            l[n] = l[n] * a + xl_[n] * b;
+            r[n] = r[n] * a + xr_[n] * b;
+        }
+        if (xfade_ >= 1.f) oldPatch_.reset();
+    } else if (oldPatch_) {
+        oldPatch_.reset();
+        xfade_ = 1;
+    }
     // the settle after the voice, not through its volume: a voice that saturates on its way out
     // (the V8) would squash a lower volume back up. Glided across the block.
     if (cruiseGain_ < 0.9999f || settlePrev_ < 0.9999f) {
@@ -209,6 +284,8 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     readout_.tires = tires_.squeal();
     readout_.settled = cruiseGain_ < 0.9f;
     readout_.testDrive = testDrive_ ? testDrive_->stage() : nullptr;
+    readout_.testDriveStage = testDrive_ ? testDrive_->stageIndex() : -1;
+    readout_.testDriveT = testDrive_ ? testDrive_->t : 0.f;
 }
 
 // at speed the sound comes up a little to stay present over road and wind noise

@@ -1,0 +1,41 @@
+// The Jetsons' flying car, from the recording itself (jetson.mp3 at the top of the project, cut to
+// sounds/jetsons/hum.wav): its hum -- a 68 Hz buzz heard as a 135 Hz tone, fluttering about 20 times a
+// second, with a warbling whistle near 1.5 kHz -- played like tape, as the cartoon's effect was: faster
+// with speed, so the tone, the flutter and the whistle all rise together. The pedal swoops it up a
+// little; off the pedal it sinks back. Heard only while the car's speed is changing: stopped or cruising
+// it's silent (control heard: by the pedal's push, or the car speeding up or slowing down, fading out in
+// under a second). A lowpass (knob cutoff, 3 kHz) takes the whistle's sharpness off at speed. Personal use only: the recording isn't ours.
+// How high it goes with speed is a choice: knobs pitch (all of it) and climb (how far speed takes it).
+{
+  "name": "Jetsons",
+  "idle": 900, "redline": 7000, "engine": false, "gears": false,
+  "trim": 5.5, "clip": 1.3, "highpass": 30,
+  "knobs": {
+    "pitch": {"value": 1, "min": 0.5, "max": 2},
+    "climb": {"value": 1, "min": 0, "max": 2},
+    "swoop": {"value": 1, "min": 0, "max": 2},
+    "cutoff": {"value": 3000, "min": 800, "max": 12000},
+    "space": {"value": 0.5, "min": 0, "max": 1}
+  },
+  "controls": [
+    {"id": "push", "type": "value", "value": {"src": "load", "smooth": [0.25, 0.6]}},
+    {"id": "rise", "type": "value", "comment": "the tone against the recording's own (1), by road speed",
+     "value": {"src": "kmh", "curve": [[0, 0], [10, 0.12], [30, 0.4], [60, 0.8], [100, 1.3], [160, 2.0], [260, 2.8]], "smooth": 0.3}},
+    {"id": "tone", "type": "value", "comment": "Hz: the recording's is 135",
+     "value": {"mul": [135, "pitch", {"add": [0.85, {"mul": ["rise", "climb"]}]}, {"add": [1, {"mul": [0.14, "push", "swoop"]}]}]}},
+    {"id": "heard", "type": "value", "comment": "0 stopped or cruising .. 1 gathering speed or slowing down",
+     "value": {"src": {"max": [{"src": "load", "curve": [[0.18, 0], [0.4, 1]]}, {"src": "accel", "curve": [[1.3, 0], [2.2, 1]]}, {"src": "accel", "curve": [[-1.2, 1], [-0.4, 0]]}]}, "smooth": [0.15, 0.4]}},
+    {"id": "level", "type": "value", "value": {"mul": ["heard", {"src": "push", "scale": 0.5, "offset": 0.5}]}}
+  ],
+  "nodes": [
+    {"id": "hum", "type": "loops", "mode": "tape", "rpm": "tone", "life": 0, "gain": "level",
+     "loops": [{"file": "../../sounds/jetsons/hum.wav", "rpm": 135}]},
+    {"id": "open", "type": "filter", "mode": "lowpass", "in": "hum", "stages": 2, "freq": "cutoff", "q": 0.7},
+    {"id": "roomSend", "type": "filter", "mode": "highpass", "stages": 2, "freq": 220, "in": "open"},
+    {"id": "roomL", "type": "space", "in": "roomSend", "size": 0.33, "decay": 0.22, "damp": 8000, "mix": 1, "gain": "space"},
+    {"id": "roomR", "type": "space", "in": "roomSend", "size": 0.47, "decay": 0.22, "damp": 8000, "mix": 1, "gain": "space"},
+    {"id": "left", "type": "output", "in": "roomL", "pan": -1},
+    {"id": "right", "type": "output", "in": "roomR", "pan": 1},
+    {"id": "out", "type": "output", "in": "open"}
+  ]
+}

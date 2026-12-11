@@ -1,0 +1,35 @@
+// Template: a synthetic drive sound, made up rather than modelled on a motor. A wide chord that
+// rises with road speed and opens as you push; slowing on regen, a softer chord a fourth above
+// comes in. In a space, so it has air.
+{
+  "name": "Synthetic drive",
+  "idle": 900, "redline": 7000, "engine": false, "gears": false, "launch": "ev",
+  "trim": 1.5, "clip": 1.3, "highpass": 30,
+  "knobs": {
+    "width": {"value": 14, "min": 0, "max": 40},
+    "air": {"value": 0.22, "min": 0, "max": 0.6}
+  },
+  "controls": [
+    {"id": "pitch", "type": "value", "value": {"src": "kmh", "scale": 0.7, "offset": 130, "smooth": 0.15}},
+    {"id": "push", "type": "value", "value": {"src": "power", "clamp": [0, 1], "smooth": [0.06, 0.3]}},
+    {"id": "back", "type": "value", "value": {"src": "regen", "smooth": 0.15}},
+    {"id": "drift", "type": "wander", "rate": 0.4},
+    {"id": "presence", "type": "value", "value": {"src": "kmh", "curve": [[0, 0.35], [10, 0.8], [60, 1]], "smooth": 0.1}}
+  ],
+  "nodes": [
+    {"id": "chord", "type": "stack", "shape": "saw", "ratios": [1, 1.5, 2, 3], "levels": [1, 0.55, 0.5, 0.25], "voices": 3,
+     "freq": "pitch", "spread": "width",
+     "gain": {"mul": ["presence", {"src": "push", "scale": 0.5, "offset": 0.5}, {"src": "back", "scale": -0.6, "offset": 1}]},
+     "ui": {"x": 40, "y": 40}},
+    {"id": "open", "type": "filter", "mode": "lowpass", "stages": 2, "in": "chord", "q": 1.1,
+     "freq": {"add": [{"src": "push", "pow": 1.2, "scale": 2600}, {"src": "kmh", "scale": 5}, {"src": "drift", "scale": 120}], "offset": 380, "clamp": [200, 6000], "smooth": 0.05},
+     "ui": {"x": 300, "y": 40}},
+    {"id": "under", "type": "stack", "shape": "triangle", "ratios": [1, 2], "levels": [1, 0.4], "voices": 2, "spread": 6,
+     "freq": {"src": "pitch", "scale": 1.3348},
+     "gain": {"mul": ["presence", "back"], "scale": 0.7},
+     "ui": {"x": 40, "y": 260}},
+    {"id": "air", "type": "space", "in": ["open", "under"], "size": 1, "decay": 1.1, "damp": 4000, "mix": "air",
+     "ui": {"x": 560, "y": 140}},
+    {"id": "out", "type": "output", "in": "air", "ui": {"x": 800, "y": 140}}
+  ]
+}

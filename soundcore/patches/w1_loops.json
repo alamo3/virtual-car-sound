@@ -1,0 +1,319 @@
+// McLaren W1 (Forza recording): loops cut from Forza Horizon 6 - 2025 McLaren W1 Gameplay.mp3 by tools/loops_from_drive.py (personal use only:
+// the recording isn't ours). On the throttle the on loops play, off it the off ones, crossfaded by load;
+// each loop flattened from the sweeps to hold its rpm. Knob synth: 0 grains, 1 resynthesised orders.
+// The recording covers 3500..9276 rpm: below that the lowest loop is pitched down.
+{
+ "name": "McLaren W1 (Forza recording)",
+ "idle": 1200,
+ "redline": 9300,
+ "engine": true,
+ "gears": true,
+ "trim": 2.0,
+ "clip": 1.3,
+ "highpass": 30,
+ "knobs": {
+  "synth": {
+   "value": 0,
+   "min": 0,
+   "max": 1
+  }
+ },
+ "controls": [
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "smooth": [
+     0.04,
+     0.15
+    ]
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "on",
+      "curve": [
+       [
+        0,
+        0.1
+       ],
+       [
+        0.3,
+        0.7
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "shifting",
+      "scale": -0.3,
+      "offset": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "src": "on",
+    "curve": [
+     [
+      0,
+      1
+     ],
+     [
+      0.3,
+      0.35
+     ],
+     [
+      0.6,
+      0
+     ]
+    ]
+   }
+  }
+ ],
+ "nodes": [
+  {
+   "id": "onGrains",
+   "type": "loops",
+   "mode": "grains",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/forza_w1/on_3500.wav",
+     "rpm": 3500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_4000.wav",
+     "rpm": 4000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_4500.wav",
+     "rpm": 4500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_5000.wav",
+     "rpm": 5000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_5500.wav",
+     "rpm": 5500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_6000.wav",
+     "rpm": 6000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_6500.wav",
+     "rpm": 6500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_7000.wav",
+     "rpm": 7000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_7500.wav",
+     "rpm": 7500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_8000.wav",
+     "rpm": 8000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_8500.wav",
+     "rpm": 8500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_9000.wav",
+     "rpm": 9000
+    }
+   ],
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "synth",
+      "scale": -1,
+      "offset": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "onOrders",
+   "type": "loops",
+   "mode": "orders",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/forza_w1/on_3500.wav",
+     "rpm": 3500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_4000.wav",
+     "rpm": 4000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_4500.wav",
+     "rpm": 4500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_5000.wav",
+     "rpm": 5000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_5500.wav",
+     "rpm": 5500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_6000.wav",
+     "rpm": 6000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_6500.wav",
+     "rpm": 6500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_7000.wav",
+     "rpm": 7000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_7500.wav",
+     "rpm": 7500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_8000.wav",
+     "rpm": 8000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_8500.wav",
+     "rpm": 8500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/on_9000.wav",
+     "rpm": 9000
+    }
+   ],
+   "gain": {
+    "mul": [
+     "onGain",
+     "synth"
+    ]
+   },
+   "clean": 0.3
+  },
+  {
+   "id": "offGrains",
+   "type": "loops",
+   "mode": "grains",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/forza_w1/off_5500.wav",
+     "rpm": 5500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_6000.wav",
+     "rpm": 6000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_6500.wav",
+     "rpm": 6500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_7000.wav",
+     "rpm": 7000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_7500.wav",
+     "rpm": 7500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_8000.wav",
+     "rpm": 8000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_8500.wav",
+     "rpm": 8500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_9000.wav",
+     "rpm": 9000
+    }
+   ],
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "synth",
+      "scale": -1,
+      "offset": 1
+     }
+    ]
+   }
+  },
+  {
+   "id": "offOrders",
+   "type": "loops",
+   "mode": "orders",
+   "loops": [
+    {
+     "file": "../../sounds/extracted/forza_w1/off_5500.wav",
+     "rpm": 5500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_6000.wav",
+     "rpm": 6000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_6500.wav",
+     "rpm": 6500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_7000.wav",
+     "rpm": 7000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_7500.wav",
+     "rpm": 7500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_8000.wav",
+     "rpm": 8000
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_8500.wav",
+     "rpm": 8500
+    },
+    {
+     "file": "../../sounds/extracted/forza_w1/off_9000.wav",
+     "rpm": 9000
+    }
+   ],
+   "gain": {
+    "mul": [
+     "offGain",
+     "synth"
+    ]
+   },
+   "clean": 0.3
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "onGrains",
+    "onOrders",
+    "offGrains",
+    "offOrders"
+   ]
+  }
+ ]
+}
