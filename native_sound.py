@@ -47,6 +47,7 @@ def usb_card() -> str | None:
 class NativeSound:
     def __init__(self, device: str | None = None, log=print, gearshifts: bool = True,
                  set_output_volume=None):
+        self.patches: dict[str, str] = {}      # packs' sounds: name -> patch file (main.py keeps it up to date)
         self.device = device
         self.set_output_volume = set_output_volume
         # the gearbox: on unless --no-virtual-gears. (Not the saved "virtual gears" setting: that
@@ -148,6 +149,7 @@ class NativeSound:
 
     def settings(self, s):
         """Sends the settings that changed (the sound, volume, gearshifts) -- cheap to call often."""
+        patch = self.patches.get(s.native_sound)          # a pack's sound: a patch file (packs.py)
         want = {
             "sound": SOUNDS.get(s.native_sound, SOUNDS[DEFAULT_SOUND]),
             "volume": f"{max(0.0, min(1.0, s.volume)):.2f}",
@@ -163,7 +165,9 @@ class NativeSound:
         resend = now - getattr(self, "_last_full", 0.0) >= 2.0
         if resend:
             self._last_full = now
+        if patch:                    # the player takes the same patch again without loading it again
+            want["sound"] = "patch " + patch
         for key, val in want.items():
             if resend or self._sent.get(key) != val:
-                self.command(f"{key} {val}")
+                self.command(val if val.startswith("patch ") else f"{key} {val}")
                 self._sent[key] = val

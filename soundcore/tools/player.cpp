@@ -2,12 +2,12 @@
 // a soundbar's USB input), fed by the Python process that reads the car.
 //
 //   sc_player [--socket /tmp/vcs-sound.sock] [--device default] [--effects DIR]
-//             [--sound v8|hypercar|turbofan|warp] [--period 512] [--periods 3]
+//             [--sound v8|hypercar|turbofan|warp|path/to/patch.json] [--period 512] [--periods 3]
 //
 // On the socket (UNIX datagrams) it takes
 //   - the car's data: the same 10-byte packet the Pi sends the phone over Bluetooth
 //     (ble_control.py: version 1, flags, speed x100, pedal x200, motor rpm, current x10, seq)
-//   - commands, as text: "sound <name>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
+//   - commands, as text: "sound <name>", "patch <path/to/patch.json>", "knob <name> <value>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
 //     "testdrive start|stop", "rev <0..1>" (revving in place; "rev off" to stop),
 //     "cue update|build|ready|problem" (a short tone for what the Pi is doing)
 // The speed arrives in whole km/h: it's smoothed, and the lag that adds taken back out with the
@@ -180,8 +180,10 @@ int main(int argc, char** argv) {
 
     Engine engine((int)rate, fx);
     Sound snd;
+    std::string perr;
     if (soundByName(soundName, snd)) engine.setSound(snd);
-    std::fprintf(stderr, "sound: %s, effects from %s\n", info(engine.sound()).name, fx.c_str());
+    else if (!engine.loadPatch(soundName, &perr)) std::fprintf(stderr, "patch: %s\n", perr.c_str());
+    std::fprintf(stderr, "sound: %s, effects from %s\n", engine.soundInfo().name, fx.c_str());
 
     Car car;
     Cues cues;
@@ -192,6 +194,7 @@ int main(int argc, char** argv) {
     std::vector<float> l(frames), r(frames);
     std::vector<int16_t> pcmBuf(frames * 2);
     uint8_t msg[512];
+    std::string patchPlaying;           // the patch file playing, "" for a built-in sound
     std::map<std::string, std::string> lastCmd;   // the last of each command, so repeats (settings resent every 2 s) aren't logged
     auto lastLog = Clock::now(), lastState = Clock::now();
     double cpuWin = 0, audioWin = 0;    // cpu over the last state report
@@ -206,7 +209,20 @@ int main(int argc, char** argv) {
             msg[n] = 0;
             std::string text((char*)msg);
             std::string cmd = text.substr(0, text.find(' ')), arg = text.find(' ') == std::string::npos ? "" : text.substr(text.find(' ') + 1);
-            if (cmd == "sound" && soundByName(arg, snd)) engine.setSound(snd);
+            if (cmd == "sound" && soundByName(arg, snd)) { engine.setSound(snd); patchPlaying.clear(); }
+            else if (cmd == "patch") {
+                if (arg.empty()) { patchPlaying.clear(); continue; }   // "patch ": forget it, so the next is loaded even if the same file
+                if (arg == patchPlaying) continue;      // the one playing, asked for again (settings are resent): not loaded again
+                patchPlaying = arg;                     // also one that won't load: said once, not tried again every 2 s
+                if (!engine.loadPatch(arg, &perr)) { std::fprintf(stderr, "patch: %s\n", perr.c_str()); continue; }
+            }
+            else if (cmd == "knob") {
+                size_t sp = arg.rfind(' ');
+                if (!engine.patch() || sp == std::string::npos || !engine.patch()->setKnob(arg.substr(0, sp), std::stof(arg.substr(sp + 1)))) {
+                    std::fprintf(stderr, "no such knob: %s\n", arg.c_str());
+                    continue;
+                }
+            }
             else if (cmd == "volume") engine.setVolume(std::clamp(std::stof(arg), 0.f, 1.f));
             else if (cmd == "gearshifts") engine.setGearshifts(arg == "1" || arg == "on" || arg == "true");
             else if (cmd == "cruisesettle") engine.setCruiseSettle(arg == "1" || arg == "on" || arg == "true");
@@ -261,7 +277,7 @@ int main(int argc, char** argv) {
             lastState = Clock::now();
             const Readout& ro = engine.readout();
             std::printf("{\"snd\":\"%s\",\"g\":%d,\"rpm\":%.0f,\"kmh\":%.1f,\"lim\":%d,\"td\":\"%s\",\"ur\":%d,\"cpu\":%.1f,\"live\":%d,\"cs\":%d}\n",
-                        info(engine.sound()).name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, ro.testDrive ? ro.testDrive : "",
+                        engine.soundInfo().name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, ro.testDrive ? ro.testDrive : "",
                         underruns, 100.0 * cpuWin / std::max(audioWin, 1e-9), car.fresh() ? 1 : 0, ro.settled ? 1 : 0);
             std::fflush(stdout);
             cpuWin = audioWin = 0;
@@ -270,7 +286,7 @@ int main(int argc, char** argv) {
             lastLog = Clock::now();
             const Readout& ro = engine.readout();
             std::fprintf(stderr, "%s | %3.0f km/h pedal %3.0f %% | gear %d %5.0f rpm%s%s | car %s, %d gaps (longest %.0f ms) | cpu %.1f %%, %d underruns\n",
-                         info(engine.sound()).name, ro.kmh, car.pedal * 100, ro.gear, ro.rpm, ro.limiter ? " LIMITER" : "",
+                         engine.soundInfo().name, ro.kmh, car.pedal * 100, ro.gear, ro.rpm, ro.limiter ? " LIMITER" : "",
                          ro.testDrive ? (std::string(" | test drive: ") + ro.testDrive).c_str() : "",
                          car.fresh() ? "live" : "no data", car.gaps, car.longestGap * 1000, 100.0 * cpu / std::max(audio, 1e-9), underruns);
             cpu = audio = 0;

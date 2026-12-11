@@ -40,6 +40,7 @@ BLE_UNIT=/etc/systemd/system/$BLE_NAME.service
 HW_WATCHDOG=/etc/systemd/system.conf.d/90-$NAME-watchdog.conf
 DEFAULTS=/etc/default/$NAME
 RUN_USER="${SUDO_USER:-$(id -un)}"
+USB_RULE=/etc/udev/rules.d/99-virtual-car-sound-usb.rules
 # start options: headless (no window), read the car over OBD, accept the phone app
 SOUND_ARGS="--headless --car --bluetooth --log-every 30"
 # data only: no sound, just the car's data to the phone over Bluetooth
@@ -108,6 +109,15 @@ install() {
     for g in bluetooth audio dialout; do
         if getent group "$g" >/dev/null; then usermod -aG "$g" "$RUN_USER"; fi
     done
+
+    # sound packs (packs.py): an inbox to scp a pack into, and a USB stick mounted (read-only) when
+    # it's plugged in, so a pack at its top is found
+    sudo -u "$RUN_USER" mkdir -p "$DIR/inbox" "$DIR/packs"
+    cat > "$USB_RULE" <<'RULE'
+# virtual-car-sound: mount a USB stick read-only at /media/vcs-usb-<device> when plugged in (for sound packs)
+ACTION=="add", SUBSYSTEM=="block", ENV{ID_BUS}=="usb", ENV{ID_FS_USAGE}=="filesystem", RUN+="/usr/bin/systemd-mount --no-block --automount=yes --collect -o ro $devnode /media/vcs-usb-%k"
+RULE
+    udevadm control --reload-rules 2>/dev/null || true
 
     # Bluetooth on at boot
     systemctl enable --now bluetooth >/dev/null 2>&1 || echo "   (no bluetooth service found)"
@@ -226,7 +236,7 @@ uninstall() {
     need_root uninstall
     systemctl disable --now "$NAME" 2>/dev/null || true
     systemctl disable --now "$BLE_NAME" 2>/dev/null || true
-    rm -f "$UNIT" "$BLE_UNIT"
+    rm -f "$UNIT" "$BLE_UNIT" "$USB_RULE"
     if [ -f "$HW_WATCHDOG" ]; then rm -f "$HW_WATCHDOG"; systemctl daemon-reexec; fi
     systemctl daemon-reload
     echo "Removed the $NAME and $BLE_NAME services (kept $DEFAULTS and the project files)."

@@ -1347,10 +1347,14 @@ def run_data_only(args, settings, link, native=None):
         import native_sound
         native.log = log
         engine.native = native
-        voices = list(native_sound.SOUNDS)        # what the phone can pick from
+        import packs
+        native.patches = packs.installed()        # sound packs' patches (packs.py), by name
+        voices = list(native_sound.SOUNDS) + list(native.patches)    # what the phone can pick from
         settings.native_sound = native_sound.ALIASES.get(settings.native_sound, settings.native_sound)
-        if settings.native_sound not in native_sound.SOUNDS:
+        if settings.native_sound not in voices:
             settings.native_sound = native_sound.DEFAULT_SOUND
+        if native.patches:
+            log(f"packs: {len(native.patches)} sound(s) from installed packs")
         native.start()
     control = ble_control.make_control(engine, voices, save_settings, log=log)
     control.start()
@@ -1358,6 +1362,24 @@ def run_data_only(args, settings, link, native=None):
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
+
+    if native is not None:
+        def watch_packs():
+            # a sound pack dropped in the inbox or on a stick (packs.py): unpacked while running,
+            # its sounds added to the phone's list (which is sent again every few seconds)
+            while not stop.wait(5.0):
+                try:
+                    if not packs.install_waiting(log):
+                        continue
+                    native.patches = packs.installed()
+                    control.voices[:] = list(native_sound.SOUNDS) + list(native.patches)
+                    native._sent.pop("sound", None)       # a pack replaced: its patch is loaded afresh
+                    native.command("patch ")              # (the player forgets which one it has)
+                    if settings.native_sound not in control.voices:
+                        settings.native_sound = native_sound.DEFAULT_SOUND
+                except Exception as e:                    # never the engine's problem
+                    log(f"packs: {e}")
+        threading.Thread(target=watch_packs, name="packs", daemon=True).start()
 
     log("running: car -> " + ("the native sound player and " if native else "") +
         "the phone over Bluetooth; Ctrl+C / SIGTERM to stop")
