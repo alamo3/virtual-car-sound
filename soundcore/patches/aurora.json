@@ -1,0 +1,37 @@
+// A slowly moving fifth under a brighter suspended chord. On lift the top falls
+// back into the lower register. Only the upper voices feed the stereo reflections.
+{
+  "name": "Aurora", "engine": false, "gears": false, "launch": "none",
+  "trim": 3.1, "clip": 1.1, "highpass": 70,
+  "knobs": {
+    "bloom": {"value": 1, "min": 0, "max": 1.6},
+    "space": {"value": 0.24, "min": 0, "max": 0.6},
+    "return": {"value": 1, "min": 0, "max": 2}
+  },
+  "controls": [
+    {"id":"push","type":"value","value":{"src":"pedal","smooth":[0.008,0.07]}},
+    {"id":"swell","type":"value","value":{"src":"push","smooth":[0.36,0.45]}},
+    {"id":"touch","type":"value","value":{"sub":["push","swell"],"clamp":[0,1]}},
+    {"id":"fall","type":"value","value":{"sub":["swell","push"],"clamp":[0,1]}},
+    {"id":"root","type":"value","value":{"src":"kmh","curve":[[0,98],[25,111],[60,137],[120,165],[240,196]],"smooth":0.13}},
+    {"id":"drift","type":"wander","rate":1.4,"seed":33},
+    {"id":"glow","type":"value","value":{"mul":["bloom",{"add":[{"mul":[0.17,"push"]},{"mul":[0.15,"swell"]}]},{"src":"drift","offset":1,"scale":0.09}]}}
+  ],
+  "nodes": [
+    {"id":"base","type":"stack","freq":"root","ratios":[1,1.5,2,3],"levels":[0.72,0.46,0.3,0.12],
+     "gain":{"add":[0.045,{"mul":[0.28,"push"]},{"mul":[0.14,"swell"]}]}},
+    {"id":"halo","type":"stack","freq":"root","voices":2,"spread":7,"ratios":[2.25,3,4,5,6.01],"levels":[0.32,0.37,0.25,0.11,0.06],"gain":"glow"},
+    {"id":"bell","type":"osc","freq":"root","ratio":6,"gain":{"mul":[0.105,"touch"]}},
+    {"id":"unwind","type":"stack","freq":"root","ratios":[1.33333,2,2.66667,4],"levels":[0.15,0.1,0.08,0.044],
+     "gain":{"mul":["return",{"add":["fall",{"mul":[0.7,"regen"]}]}]}},
+    {"id":"wind","type":"noise","color":"white","seed":140},
+    {"id":"breath","type":"filter","in":"wind","mode":"bandpass","freq":{"src":"glow","scale":2400,"offset":550},"q":2.5},
+    {"id":"haze","type":"amp","in":"breath","gain":{"add":["glow",{"mul":[0.26,"fall"]}]}},
+    {"id":"sky","type":"amp","in":["halo","bell","unwind","haze"],"gain":1},
+    {"id":"near","type":"space","in":"sky","size":0.28,"decay":0.48,"mix":1,"damp":3800,"gain":"space"},
+    {"id":"far","type":"space","in":"sky","size":0.41,"decay":0.56,"mix":1,"damp":3400,"gain":"space"},
+    {"id":"left","type":"output","in":"near","pan":-1},
+    {"id":"right","type":"output","in":"far","pan":1},
+    {"id":"center","type":"output","in":["base","sky"]}
+  ]
+}

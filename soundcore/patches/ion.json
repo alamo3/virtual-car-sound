@@ -1,0 +1,70 @@
+// Vortex variation. A steady sine foundation, a motor-driven electrical tone
+// and pressure-dependent resonances move independently. No rotor saturation.
+{
+  "name": "Ion",
+  "engine": false,
+  "gears": false,
+  "launch": "none",
+  "trim": 2.55,
+  "clip": 0,
+  "highpass": 68,
+  "knobs": {
+    "rotors": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "turbine": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "pressure": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "recovery": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    }
+  },
+  "controls": [
+    {"id":"press","type":"value","value":{"src":"pedal","smooth":[0.006,0.045]}},
+    {"id":"charge","type":"value","value":{"src":"press","smooth":[0.32,0.45]}},
+    {"id":"surge","type":"value","value":{"sub":["press","charge"],"clamp":[0,1]}},
+    {"id":"lift","type":"value","value":{"sub":["charge","press"],"clamp":[0,1]}},
+    {"id":"braking","type":"value","value":{"mul":["recovery",{"add":["lift",{"mul":[0.6,"regen"]}]}]}},
+    {"id":"rolling","type":"value","value":{"src":"kmh","curve":[[0,0],[12,1],[75,0.72],[160,0.45]],"smooth":0.18}},
+    {"id":"drift","type":"wander","rate":1.7,"seed":514},
+    {"id":"shaft","type":"value","value":{"src":"motorHz","curve":[[0,43],[40,65],[95,104],[180,176],[340,255]],"smooth":0.045}},
+    {"id":"torque","type":"value","value":{"add":[0.045,{"mul":[0.045,"rolling"]},{"mul":[0.51,"press"]},{"mul":[0.16,"charge"]},{"mul":[0.13,"braking"]}]}},
+    {"id":"base","type":"value","value":{"src":"shaft","scale":0.46,"offset":92}},
+    {"id":"field","type":"value","value":{"add":[{"mul":[1.52,"base"]},{"mul":[21,"charge"]},{"mul":[1.4,"drift"]}]}},
+    {"id":"coil","type":"value","value":{"add":[195,{"mul":[3.6,"shaft"]},{"mul":[55,"surge"]}]}},
+    {"id":"boost","type":"value","value":{"add":[{"mul":[0.6,"charge"]},{"mul":[0.4,"press"]},{"mul":[0.55,"surge"]}]}},
+    {"id":"blade","type":"lfo","rate":{"src":"shaft","scale":0.088,"offset":3}},
+    {"id":"vane","type":"value","value":{"add":[1,{"mul":[0.06,"blade"]},{"mul":[0.1,"drift"]}]}},
+    {"id":"sweep","type":"value","value":{"add":[125,{"mul":[178,"surge"]},{"mul":[0.26,"shaft"]}]}},
+    {"id":"fall","type":"value","value":{"add":[{"mul":[2.5,"shaft"]},{"mul":[360,"lift"]}]}}
+  ],
+  "nodes": [
+    {"id":"air","type":"noise","color":"white","seed":737},
+    {"id":"rotor","type":"osc","shape":"sine","freq":"base","gain":{"mul":[0.62,"torque"]}},
+    {"id":"halo","type":"osc","shape":"sine","freq":"field","gain":{"mul":[0.33,"torque","rotors"]}},
+    {"id":"blades","type":"stack","freq":"coil","ratios":[1,1.503,2.012],"levels":[1,0.38,0.15],"voices":2,"spread":4,"gain":{"mul":[0.165,"rotors","boost","vane"]}},
+    {"id":"case","type":"filter","in":["rotor","halo","blades"],"mode":"peak","freq":205,"q":0.85,"gain":-2.5},
+    {"id":"wind","type":"amp","in":"air","gain":{"mul":["turbine","vane",{"add":[{"mul":[0.006,"boost"]},{"mul":[0.003,"rolling"]}]}]}},
+    {"id":"channeled","type":"resonator","in":"wind","freq":{"add":[278,{"mul":[345,"charge"]},{"mul":[12,"drift"]}]},"ratios":[1,1.82,2.96,4.68],"levels":[1,0.72,0.44,0.18],"decay":0.009,"gain":0.95},
+    {"id":"jet","type":"filter","in":"air","mode":"bandpass","freq":{"add":[780,{"mul":[1630,"surge"]},{"mul":[360,"charge"]}]},"q":1.25},
+    {"id":"puff","type":"amp","in":"jet","gain":{"mul":["pressure",{"add":[{"mul":[0.35,"surge"]},{"mul":[0.46,"lift"]}]}]}},
+    {"id":"hit","type":"osc","freq":"sweep","gain":{"mul":[0.13,"surge","pressure"]},"shape":"sine"},
+    {"id":"generator","type":"stack","freq":"fall","ratios":[1,1.5,2.01,3],"levels":[1,0.64,0.37,0.19],"gain":{"mul":[0.32,"braking"]},"voices":2,"spread":5},
+    {"id":"reflection","type":"delay","in":["channeled","generator","puff"],"time":11.4,"max":20,"feedback":0.37,"damp":2900,"mix":1,"gain":0.32},
+    {"id":"direct","type":"output","in":["case","hit","generator","puff","channeled"],"pan":0,"gain":1},
+    {"id":"port","type":"output","in":"reflection","pan":-0.72,"gain":1},
+    {"id":"diffuser","type":"space","in":["blades","generator","channeled","puff"],"size":0.23,"decay":0.34,"damp":3600,"mix":1,"gain":0.28},
+    {"id":"starboard","type":"output","in":"diffuser","pan":0.72,"gain":1}
+  ]
+}

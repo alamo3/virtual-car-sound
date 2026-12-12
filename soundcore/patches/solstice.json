@@ -1,0 +1,76 @@
+// Sustained power opens the upper chord. Three rotating harmonics catch
+// changes of torque, with noise exciting a separate bank of glass modes.
+{
+  "name": "Solstice",
+  "engine": false,
+  "gears": false,
+  "launch": "none",
+  "trim": 2.08,
+  "clip": 1.1,
+  "highpass": 68,
+  "knobs": {
+    "glass": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "choir": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "width": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "recovery": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    }
+  },
+  "controls": [
+    {"id":"press","type":"value","value":{"src":"pedal","smooth":[0.006,0.045]}},
+    {"id":"charge","type":"value","value":{"src":"press","smooth":[0.32,0.45]}},
+    {"id":"surge","type":"value","value":{"sub":["press","charge"],"clamp":[0,1]}},
+    {"id":"lift","type":"value","value":{"sub":["charge","press"],"clamp":[0,1]}},
+    {"id":"braking","type":"value","value":{"mul":["recovery",{"add":["lift",{"mul":[0.6,"regen"]}]}]}},
+    {"id":"rolling","type":"value","value":{"src":"kmh","curve":[[0,0],[12,1],[75,0.72],[160,0.45]],"smooth":0.18}},
+    {"id":"drift","type":"wander","rate":1.7,"seed":514},
+    {"id":"fundamental","type":"value","value":{"src":"kmh","curve":[[0,88],[20,99],[55,117],[100,132],[160,155],[260,176]],"smooth":0.12}},
+    {"id":"bend","type":"value","value":{"src":"surge","scale":0.04,"offset":1}},
+    {"id":"root","type":"value","value":{"mul":["fundamental","bend"]}},
+    {"id":"open","type":"value","value":{"src":"charge","curve":[[0,0],[0.15,0.09],[0.45,0.65],[0.86,1]],"smooth":0.12}},
+    {"id":"sail","type":"value","value":{"add":[{"mul":[0.5,"press"]},{"mul":[0.5,"charge"]},{"mul":[0.1,"rolling"]}]}},
+    {"id":"tide","type":"value","value":{"add":[{"mul":[0.38,"rolling"]},{"mul":[0.62,"charge"]}]}},
+    {"id":"pulse","type":"lfo","rate":{"src":"tide","scale":3.6,"offset":0.64}},
+    {"id":"turning","type":"lfo","rate":{"src":"tide","scale":3.6,"offset":0.64},"phase":0.333},
+    {"id":"flicker","type":"wander","rate":5.7,"seed":94},
+    {"id":"breathing","type":"value","value":{"add":[1,{"mul":[0.14,"drift"]},{"mul":[0.07,"flicker"]}]}},
+    {"id":"sparkle","type":"value","value":{"mul":["glass",{"add":[{"mul":[0.108,"open"]},{"mul":[0.18,"surge"]},{"mul":[0.075,"lift"]}]}]}}
+  ],
+  "nodes": [
+    {"id":"air","type":"noise","color":"white","seed":737},
+    {"id":"carrier","type":"osc","freq":"root","gain":1,"ratio":1.5},
+    {"id":"heart","type":"osc","freq":"root","gain":{"add":[0.033,{"mul":[0.032,"rolling"]},{"mul":[0.27,"press"]},{"mul":[0.09,"charge"]},{"mul":[0.13,"braking"]}]},"fm":"carrier","fmAmount":{"src":"open","scale":0.095,"offset":0.021}},
+    {"id":"strings","type":"stack","freq":"root","ratios":[1.5,2,3,4.005],"levels":[1,0.72,0.45,0.22],"gain":{"mul":[0.55,"sail","choir"]},"shape":"triangle","voices":2,"spread":4.5},
+    {"id":"vowel","type":"filter","in":"strings","mode":"bandpass","freq":{"add":[410,{"mul":[480,"open"]},{"mul":[35,"drift"]}]},"q":1.85},
+    {"id":"sunrise","type":"stack","freq":"root","ratios":[2.25,3.75,5,6],"levels":[1,0.53,0.32,0.21],"gain":{"mul":[0.29,"choir","open","breathing"]},"voices":2,"spread":8},
+    {"id":"sunset","type":"stack","freq":"root","ratios":[1.33333,2,2.66667,3.33333,4],"levels":[1,0.71,0.52,0.32,0.2],"gain":{"mul":[0.36,"braking"]},"voices":2,"spread":5},
+    {"id":"excite","type":"amp","in":"air","gain":{"mul":["glass","breathing",{"add":[{"mul":[0.0035,"sail"]},{"mul":[0.006,"surge"]},{"mul":[0.003,"braking"]}]}]}},
+    {"id":"prism","type":"resonator","in":"excite","freq":"root","ratios":[3,4.01,6,8.02,10,12.02,16],"levels":[0.8,0.85,0.78,0.64,0.46,0.28,0.15],"decay":0.045,"gain":1.08},
+    {"id":"glint","type":"osc","freq":"root","gain":{"mul":["sparkle",{"src":"pulse","scale":0.5,"offset":0.5}]},"ratio":4.005},
+    {"id":"arc","type":"osc","freq":"root","gain":{"mul":["sparkle",{"src":"turning","scale":0.38,"offset":0.38}]},"ratio":6.01},
+    {"id":"mist","type":"osc","freq":"root","gain":{"mul":["sparkle",{"add":[0.35,{"mul":[-0.27,"pulse"]},{"mul":[-0.27,"turning"]}]}]},"ratio":8.02},
+    {"id":"ripple","type":"delay","in":["glint","arc","mist"],"time":117,"max":130,"feedback":0.37,"damp":3000,"mix":0.34},
+    {"id":"breath","type":"filter","in":"excite","mode":"bandpass","freq":{"src":"open","scale":1150,"offset":1180},"q":1.05},
+    {"id":"upper","type":"amp","in":["sunrise","sunset","ripple","vowel","prism",{"from":"breath","gain":36}],"gain":1},
+    {"id":"body","type":"filter","in":["heart","strings","upper"],"mode":"peak","freq":193,"q":0.87,"gain":-2.6},
+    {"id":"center","type":"output","in":"body","pan":0,"gain":1},
+    {"id":"leftSpace","type":"space","in":"upper","size":0.37,"decay":0.78,"damp":3300,"mix":1,"gain":{"mul":[0.36,"width"]}},
+    {"id":"left","type":"output","in":"leftSpace","pan":-1,"gain":1},
+    {"id":"rightSpace","type":"space","in":"upper","size":0.56,"decay":0.78,"damp":3300,"mix":1,"gain":{"mul":[0.36,"width"]}},
+    {"id":"right","type":"output","in":"rightSpace","pan":1,"gain":1}
+  ]
+}

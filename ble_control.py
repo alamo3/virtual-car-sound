@@ -8,6 +8,8 @@ scans for the service, connects and talks over three characteristics:
              volume <0..1>         master volume
              set <key> <value>     effects | small_speaker | virtual_gears | cruise_quiet
                                    (1/0), idle_hum (0..1)
+             set realism 0|1       native drive mix bypass
+             set mix_<key> <0..1>  load, pedal, cabin, cruise, regen, level, detail
              voices                send the voice list (on LIST, one name per notification,
                                    then "#end")
              status                send the status now
@@ -46,6 +48,7 @@ the new voice first, which can take a few seconds the first time).
 from __future__ import annotations
 
 import asyncio
+import time
 import json
 import os
 import struct
@@ -64,8 +67,9 @@ TELEMETRY_HZ = 25
 TELEMETRY_POLL_SEC = 0.004   # how often to look for a new reading to send
 NAME = "VirtualCarSound"
 
-BOOL_KEYS = {"effects", "small_speaker", "virtual_gears", "cruise_quiet"}
-FLOAT_KEYS = {"idle_hum", "volume"}
+MIX_KEYS = ("mix_load", "mix_pedal", "mix_cabin", "mix_cruise", "mix_regen", "mix_level", "mix_detail")
+BOOL_KEYS = {"realism", "effects", "small_speaker", "virtual_gears", "cruise_quiet"}
+FLOAT_KEYS = {"idle_hum", "volume", *MIX_KEYS}
 
 
 class ControlServer:
@@ -269,7 +273,7 @@ class ControlServer:
 
     _seq = 0
 
-    def _telemetry(self) -> bytes:
+    def _telemetry(self, native=False) -> bytes:
         """The car's data as a 10-byte packet (layout in the module docstring)."""
         e = self.engine
         r = getattr(e, "reader", None)
@@ -283,6 +287,12 @@ class ControlServer:
         amps = getattr(r, "battery_current", None) if r else None
         events = getattr(e, "events", None)
         flags = (1 if e.fresh else 0) | (2 if events is not None and events.reverse else 0)
+        # Only the Pi socket uses flag bits 2..7 for BMS sample age.
+        # Zero means unavailable. The phone still gets the original protocol.
+        if native and live and amps is not None:
+            age = time.monotonic() - getattr(r, "rpm_at", 0)
+            if 0 <= age < 1.5:
+                flags |= (1 + int(age * 40)) << 2
         self._seq = (self._seq + 1) & 0xFF
         clamp = lambda v, lo, hi: max(lo, min(hi, int(round(v))))
         return struct.pack("<BBHBhhB", 1, flags,
@@ -301,7 +311,8 @@ class ControlServer:
               "vg": s.virtual_gears, "cq": s.cruise_quiet, "ih": round(s.idle_hum, 2),
               "msg": (getattr(e, "message", "") or "")[:120]}
         if native is not None:
-            nat = {"gears": bool(s.native_gears)}
+            nat = {"gears": bool(s.native_gears), "real": s.realism,
+                   "mix": [round(100 * getattr(s, k)) for k in MIX_KEYS]}
             p = native.status()
             if p:
                 nat.update({k: p[k] for k in ("g", "rpm", "kmh", "lim", "td", "ur", "cpu", "live", "cs") if k in p})

@@ -12,7 +12,7 @@ const SoundInfo& info(Sound s) {
     static const SoundInfo table[] = {
         {"V8", 700.f, 6800.f, true, true},
         {"Hypercar", 1000.f, 9000.f, false, true},
-        {"Turbofan", 1000.f, 7000.f, false, true},
+        {"Turbofan", 1000.f, 7000.f, false, false},
         {"Warp bubble", 900.f, 6900.f, false, false},
         {"Patch", 900.f, 7000.f, false, true},    // the loaded patch's own, through Engine::soundInfo()
     };

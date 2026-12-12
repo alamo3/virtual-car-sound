@@ -1,0 +1,73 @@
+// The lower rotor takes over as the shaft spins up. Torque opens the sidebands,
+// while the turbine lags and releases pressure as the pedal comes back.
+{
+  "name": "Vortex",
+  "engine": false,
+  "gears": false,
+  "launch": "none",
+  "trim": 1.55,
+  "clip": 1.1,
+  "highpass": 68,
+  "knobs": {
+    "rotors": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "turbine": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "pressure": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    },
+    "recovery": {
+      "value": 1,
+      "min": 0,
+      "max": 1.6
+    }
+  },
+  "controls": [
+    {"id":"press","type":"value","value":{"src":"pedal","smooth":[0.006,0.045]}},
+    {"id":"charge","type":"value","value":{"src":"press","smooth":[0.32,0.45]}},
+    {"id":"surge","type":"value","value":{"sub":["press","charge"],"clamp":[0,1]}},
+    {"id":"lift","type":"value","value":{"sub":["charge","press"],"clamp":[0,1]}},
+    {"id":"braking","type":"value","value":{"mul":["recovery",{"add":["lift",{"mul":[0.6,"regen"]}]}]}},
+    {"id":"rolling","type":"value","value":{"src":"kmh","curve":[[0,0],[12,1],[75,0.72],[160,0.45]],"smooth":0.18}},
+    {"id":"drift","type":"wander","rate":1.7,"seed":514},
+    {"id":"shaft","type":"value","value":{"src":"motorHz","curve":[[0,43],[40,65],[95,104],[180,176],[340,255]],"smooth":0.045}},
+    {"id":"torque","type":"value","value":{"add":[0.045,{"mul":[0.045,"rolling"]},{"mul":[0.51,"press"]},{"mul":[0.16,"charge"]},{"mul":[0.13,"braking"]}]}},
+    {"id":"crossover","type":"value","value":{"src":"shaft","curve":[[43,0],[62,0.1],[86,0.65],[126,1]],"smooth":0.05}},
+    {"id":"intensity","type":"value","value":{"add":[{"mul":[0.7,"press"]},{"mul":[0.3,"charge"]}]}},
+    {"id":"boost","type":"value","value":{"add":[{"mul":[0.6,"charge"]},{"mul":[0.4,"press"]},{"mul":[0.55,"surge"]}]}},
+    {"id":"blade","type":"lfo","rate":{"src":"shaft","scale":0.088,"offset":3}},
+    {"id":"vane","type":"value","value":{"add":[1,{"mul":[0.18,"blade"]},{"mul":[0.1,"drift"]}]}},
+    {"id":"sweep","type":"value","value":{"add":[125,{"mul":[178,"surge"]},{"mul":[0.26,"shaft"]}]}},
+    {"id":"fall","type":"value","value":{"add":[{"mul":[2.5,"shaft"]},{"mul":[360,"lift"]}]}}
+  ],
+  "nodes": [
+    {"id":"air","type":"noise","color":"white","seed":737},
+    {"id":"magnet","type":"osc","freq":"shaft","gain":1,"ratio":3.002},
+    {"id":"rotor","type":"osc","freq":"shaft","gain":"torque","ratio":2,"fm":"magnet","fmAmount":{"src":"intensity","scale":0.168,"offset":0.018}},
+    {"id":"lower","type":"osc","freq":"shaft","gain":{"mul":[0.55,"torque","crossover"]},"fm":"magnet","fmAmount":{"src":"intensity","scale":0.09,"offset":0.016}},
+    {"id":"upper","type":"stack","freq":"shaft","ratios":[4,6,8.01,12,16],"levels":[1,0.81,0.45,0.27,0.11],"gain":{"mul":["rotors","torque",{"src":"crossover","scale":-0.56,"offset":0.93}]}},
+    {"id":"blades","type":"stack","freq":"shaft","ratios":[5,7.02,10,14.03,20],"levels":[1,0.62,0.4,0.24,0.11],"gain":{"mul":[0.39,"rotors","boost","vane"]}},
+    {"id":"throat","type":"filter","in":["blades","upper"],"mode":"bandpass","freq":{"src":"charge","scale":690,"offset":430},"q":1.32},
+    {"id":"steel","type":"shaper","in":["rotor","lower","upper","throat"],"mode":"asym","drive":{"src":"intensity","scale":1.4,"offset":1},"bias":0.13,"mix":0.29},
+    {"id":"case","type":"filter","in":"steel","mode":"peak","freq":218,"q":0.9,"gain":-3},
+    {"id":"wind","type":"amp","in":"air","gain":{"mul":["turbine","vane",{"add":[{"mul":[0.008,"boost"]},{"mul":[0.003,"rolling"]}]}]}},
+    {"id":"channeled","type":"resonator","in":"wind","freq":{"add":[278,{"mul":[345,"charge"]},{"mul":[12,"drift"]}]},"ratios":[1,1.82,2.96,4.68],"levels":[1,0.72,0.44,0.18],"decay":0.009,"gain":0.95},
+    {"id":"jet","type":"filter","in":"air","mode":"bandpass","freq":{"add":[780,{"mul":[1630,"surge"]},{"mul":[360,"charge"]}]},"q":1.25},
+    {"id":"puff","type":"amp","in":"jet","gain":{"mul":["pressure",{"add":[{"mul":[0.53,"surge"]},{"mul":[0.68,"lift"]}]}]}},
+    {"id":"hit","type":"osc","freq":"sweep","gain":{"mul":[0.22,"surge","pressure"]},"shape":"triangle"},
+    {"id":"generator","type":"stack","freq":"fall","ratios":[1,1.5,2.01,3],"levels":[1,0.64,0.37,0.19],"gain":{"mul":[0.32,"braking"]},"voices":2,"spread":5},
+    {"id":"reflection","type":"delay","in":["channeled","generator","puff"],"time":11.4,"max":20,"feedback":0.37,"damp":2900,"mix":1,"gain":0.32},
+    {"id":"direct","type":"output","in":["case","hit","generator","puff","channeled"],"pan":0,"gain":1},
+    {"id":"port","type":"output","in":"reflection","pan":-0.72,"gain":1},
+    {"id":"diffuser","type":"space","in":["blades","generator","channeled","puff"],"size":0.23,"decay":0.34,"damp":3600,"mix":1,"gain":0.28},
+    {"id":"starboard","type":"output","in":"diffuser","pan":0.72,"gain":1}
+  ]
+}

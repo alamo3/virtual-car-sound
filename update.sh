@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update the code from GitHub before the engine starts (run by the service: ExecStartPre).
+# Update from GitHub. Native and data-only services run this in the background.
 #
 #   ./update.sh          update if online; always exits 0 so the engine starts regardless
 #   ./update.sh --build  ...and bring the native player up to date (the service does this in
@@ -20,6 +20,13 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR" || exit 0
 log() { echo "update: $*"; }
+
+# Also works with existing units: systemd exports VCS_ARGS from the defaults
+# file to ExecStartPre. Only the Python audio mode lacks BackgroundUpdate.
+if [[ $# == 0 && ${VCS_ARGS:-} =~ (^|[[:space:]])--(native-sound|data-only)($|[[:space:]]) ]]; then
+    log "using local files now, checking for updates in the background"
+    exit 0
+fi
 
 BUILD=0
 [ "${1:-}" = "--build" ] && BUILD=1

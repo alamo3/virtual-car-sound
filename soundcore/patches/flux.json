@@ -1,0 +1,32 @@
+// Torque changes the rotor's spectrum. The air path takes longer to spool up.
+{
+  "name": "Flux", "engine": false, "gears": false, "launch": "none",
+  "trim": 3.1, "clip": 1.1, "highpass": 65,
+  "knobs": {
+    "bite": {"value": 1, "min": 0, "max": 1.5},
+    "rush": {"value": 1, "min": 0, "max": 2},
+    "return": {"value": 1, "min": 0, "max": 2}
+  },
+  "controls": [
+    {"id":"drive","type":"value","value":{"src":"pedal","smooth":[0.006,0.055]}},
+    {"id":"spool","type":"value","value":{"src":"drive","smooth":[0.24,0.32]}},
+    {"id":"strike","type":"value","value":{"sub":["drive","spool"],"clamp":[0,1]}},
+    {"id":"release","type":"value","value":{"sub":["spool","drive"],"clamp":[0,1]}},
+    {"id":"back","type":"value","value":{"mul":["return",{"add":["release",{"mul":[0.55,"regen"]}]}]}},
+    {"id":"rotor","type":"value","value":{"src":"motorHz","curve":[[0,85],[35,122],[90,168],[180,224],[400,285]],"smooth":0.055}},
+    {"id":"edge","type":"value","value":{"mul":["bite",{"add":[{"mul":[0.22,"drive"]},{"mul":[0.16,"strike"]}]}]}},
+    {"id":"flutter","type":"lfo","rate":{"src":"rotor","scale":0.083}}
+  ],
+  "nodes": [
+    {"id":"field","type":"osc","freq":"rotor","ratio":2.01},
+    {"id":"core","type":"osc","freq":"rotor","fm":"field","fmAmount":{"src":"edge","scale":0.63,"offset":0.03},
+     "gain":{"add":[0.035,{"mul":[0.32,"drive"]},{"mul":[0.12,"spool"]},{"mul":[0.09,"back"]}]}},
+    {"id":"teeth","type":"stack","freq":"rotor","ratios":[2,3,4,6,8,10.02],"levels":[0.85,0.63,0.44,0.24,0.16,0.09],"gain":"edge"},
+    {"id":"brake","type":"stack","freq":"rotor","ratios":[1.5,2.5,3,4.5],"levels":[0.16,0.08,0.055,0.025],"gain":"back"},
+    {"id":"air","type":"noise","color":"white","seed":78},
+    {"id":"duct","type":"filter","in":"air","mode":"bandpass","q":1.6,"freq":{"src":"spool","range":[470,1720]}},
+    {"id":"vent","type":"amp","in":"duct","gain":{"mul":["rush",{"add":[{"mul":[0.48,"spool"]},{"mul":[0.5,"strike"]},{"mul":[0.34,"release"]}]},{"src":"flutter","scale":0.14,"offset":1}]}},
+    {"id":"body","type":"filter","mode":"peak","in":["core","teeth","brake","vent"],"freq":205,"q":0.85,"gain":-2.5},
+    {"id":"out","type":"output","in":"body"}
+  ]
+}

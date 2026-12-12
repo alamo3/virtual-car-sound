@@ -1,7 +1,7 @@
 // Renders a sound over the standard test drive (or the in-app test drive) to a 16-bit WAV and
 // reports its levels and how much faster than real time it ran.
 //
-//   sc_render <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--knob name=value ...]
+//   sc_render <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--realism|--calibrate] [--knob name=value ...]
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -26,15 +26,17 @@ static void writeWav(const char* path, const std::vector<float>& x, int sr) {
 }
 
 int main(int argc, char** argv) {
-    if (argc < 3) { std::fprintf(stderr, "usage: %s <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--knob name=value ...]\n", argv[0]); return 2; }
+    if (argc < 3) { std::fprintf(stderr, "usage: %s <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--realism|--calibrate] [--knob name=value ...]\n", argv[0]); return 2; }
     std::string name = argv[1];
     bool isPatch = name.size() > 5 && name.compare(name.size() - 5, 5, ".json") == 0;
     Sound s = name == "hypercar" ? Sound::HYPERCAR : name == "turbofan" ? Sound::TURBOFAN : name == "warp" ? Sound::WARP : Sound::V8;
     std::string fx = argc > 3 && argv[3][0] != '-' ? argv[3] : "";
-    bool testDrive = false;
+    bool testDrive = false, realism = false, calibrate = false;
     std::vector<std::pair<std::string, float>> knobs;
     for (int i = 3; i < argc; ++i) {
         if (std::strcmp(argv[i], "--testdrive") == 0) testDrive = true;
+        else if (std::strcmp(argv[i], "--realism") == 0) realism = true;
+        else if (std::strcmp(argv[i], "--calibrate") == 0) calibrate = true;
         else if (std::strcmp(argv[i], "--knob") == 0 && i + 1 < argc) {
             std::string kv = argv[++i];
             size_t eq = kv.find('=');
@@ -44,6 +46,11 @@ int main(int argc, char** argv) {
     }
     const int sr = 48000, frames = 256;
     Engine e(sr, fx);
+    if (realism || calibrate) {
+        DriveMix mix;
+        if (calibrate) mix.level = 0;
+        e.setDriveMix(mix);
+    }
     if (isPatch) {
         std::string err;
         if (!e.loadPatch(name, &err)) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }

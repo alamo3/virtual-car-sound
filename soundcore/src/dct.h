@@ -21,6 +21,7 @@ struct EngineState {
     float shifting = 0;         // 0..1 through a shift's torque cut
     bool cut = false;           // the limiter's fuel cut is on right now
     int downshifts = 0;
+    float recovery = -1;        // acoustic regen override, negative for legacy estimation
     float throttle = 0;         // the (barely) smoothed pedal the gearbox read
 };
 

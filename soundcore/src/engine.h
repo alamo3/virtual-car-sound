@@ -12,6 +12,7 @@
 #include "dct.h"
 #include "dsp.h"
 #include "effects.h"
+#include "drive_mix.h"
 #include "patch.h"
 #include "tires.h"
 #include "voices.h"
@@ -27,12 +28,14 @@ struct Inputs {
     bool reversing = false;
     float yawRate = 0;          // rad/s, + = turning left (the cornering lean, the tires)
     float revThrottle = -1;     // >= 0: revving in place (the "Rev it" slider), the gearbox set aside
+    float batteryAmps = 0, batteryAge = -1;  // seconds since BMS update, -1 when missing
     float holdRpm = 0;          // > 0: the revs held there (a test bench: load from the pedal, speed as given),
                                 // the gearbox set aside
 };
 
 struct Readout {
     float rpm = 0, kmh = 0, load = 0;
+    float recovery = 0, loadScale = 1;
     float tires = 0;            // 0..1: how hard the tires are squealing
     bool settled = false;       // eased down for a steady cruise
     int gear = 0;
@@ -89,6 +92,7 @@ public:
     PatchVoice* patch() { return patch_.get(); }      // the loaded patch (its knobs), or null
     const SoundInfo& soundInfo() const;  // the playing sound's name, rev range, ...
     void setVolume(float v) { volume_ = v; }
+    void setDriveMix(const DriveMix& mix) { mix_ = mix; }
     void setGearshifts(bool on) { gearshifts_ = on; }
     void setActive(bool on) { active_ = on; }      // fades in / out (no clicks)
     void skipChime() { chimed_ = true; }           // e.g. a host that already chimed, or switched sound mid-drive
@@ -120,6 +124,9 @@ private:
     bool lastRev_ = false;
     bool haveLast_ = false;
     SoundInfo patchInfo_{};
+    DriveMix mix_{0,0,0,0,0,0,0};
+    DriveResponse response_;
+    CabinMix cabin_;
     Effects effects_;
     Tires tires_;
     std::unique_ptr<Dct> dct_;
@@ -130,6 +137,7 @@ private:
     bool gearshifts_ = true, active_ = true, chimed_ = false;
     int shiftsSeen_ = -1, downSeen_ = -1;
     float directLoad_ = 0, directRpm_ = 0;
+    float voiceDb_ = 0;
     float cutGain_ = 1, speedMix_ = 0, lean_ = 0;
     Biq tiltL_, tiltR_;
     // look-ahead limiter

@@ -13,7 +13,7 @@ constexpr float LAUNCH_PEDAL_RATE = 2.f, LAUNCH_MIN_PEDAL = 0.65f, LAUNCH_MAX_KM
 constexpr float LAUNCH_BUILD_PEDAL = 0.75f, LAUNCH_BANG_PEDAL = 0.9f, EV_LAUNCH_COOLDOWN_SEC = 5.f;
 constexpr float SHIFT_DUCK = 0.75f, SHIFT_DUCK_SEC = 0.18f, REVERSE_DUCK = 0.2f;
 // SHIFT_GAIN: over the engine; 3 clamped the limiter on every hard shift, 2.4 just touches it
-constexpr float SHIFT_FROM_PEDAL = 0.55f, SHIFT_FULL_PEDAL = 0.85f, SHIFT_GAIN = 2.4f, LAUNCH_GAIN = 1.8f;
+constexpr float SHIFT_GAIN = 2.4f, LAUNCH_GAIN = 1.8f;
 constexpr int ASSET_RATE = 48000;
 // crossed on purpose: the "down" take sounds right going up, and the other way round
 const char* SHIFT_UP = "shift_cin_down";
@@ -55,9 +55,16 @@ bool readWavStereo(const std::string& path, std::vector<float>& l, std::vector<f
 
 Effects::Effects(int sr, const std::string& dir) : sr_(sr) {
     if (dir.empty()) return;
-    for (const char* n : {"launch_build", "launch_bang", "boom", SHIFT_UP, SHIFT_DOWN, "reverse", "chime"}) {
+    // Keep the legacy filenames as keys for hosts with the original assets.
+    const std::pair<const char*, const char*> files[] = {
+        {"launch_build", "cabin_build"}, {"launch_bang", "cabin_bang"}, {"boom", "cabin_boom"},
+        {SHIFT_UP, "cabin_up"}, {SHIFT_DOWN, "cabin_down"}, {"reverse", nullptr}, {"chime", nullptr}
+    };
+    for (auto [name, cabin] : files) {
         Clip c;
-        if (readWavStereo(dir + "/" + n + ".wav", c.l, c.r)) clips_[n] = std::move(c);
+        c.cabin = cabin && readWavStereo(dir + "/" + cabin + ".wav", c.l, c.r);
+        if (c.cabin || readWavStereo(dir + "/" + name + ".wav", c.l, c.r))
+            clips_[name] = std::move(c);
     }
     // the two shift takes were made at different levels: bring both to the louder one's rms
     auto rms = [](const Clip& c) {
@@ -66,7 +73,7 @@ Effects::Effects(int sr, const std::string& dir) : sr_(sr) {
         return (float)std::sqrt(e / std::max<size_t>(1, c.l.size()));
     };
     auto up = clips_.find(SHIFT_UP), down = clips_.find(SHIFT_DOWN);
-    if (up != clips_.end() && down != clips_.end()) {
+    if (up != clips_.end() && down != clips_.end() && !up->second.cabin && !down->second.cabin) {
         float a = rms(up->second), b = rms(down->second), target = std::max(a, b);
         for (auto [c, lv] : {std::pair<Clip*, float>{&up->second, a}, {&down->second, b}}) {
             if (lv <= 1e-6f) continue;
@@ -111,12 +118,23 @@ void Effects::step(float dt, float speedKmh, float pedal, bool reversing, Launch
     duck_ = (reverse_ ? REVERSE_DUCK : 1.f) * (duckT_ > 0.f ? SHIFT_DUCK : 1.f);
 }
 
-void Effects::shift(bool up, float effort, bool duck) {
-    float x = std::clamp((effort - SHIFT_FROM_PEDAL) / (SHIFT_FULL_PEDAL - SHIFT_FROM_PEDAL), 0.f, 1.f);
-    float level = x * x * (3 - 2 * x);
+void Effects::shift(bool up, float effort, bool duck, int gear) {
+    auto it = clips_.find(up ? SHIFT_UP : SHIFT_DOWN);
+    if (it == clips_.end() || reverse_) return;
+    Clip& c = it->second;
+    float x = std::clamp((effort - 0.55f) / 0.30f, 0.f, 1.f);
+    float hard = x * x * (3 - 2 * x);
+    float level = hard;
+    if (c.cabin) {
+        // Keep gentle shifts subtle. A downshift on lift still has a light catch.
+        float push = std::clamp((effort - 0.12f) / 0.88f, 0.f, 1.f);
+        level = (up ? 0.f : 0.14f) + (up ? 1.f : 0.86f) * push * (1.6f - 0.6f * push);
+        c.rate = 0.80f + 0.25f * push + 0.018f * (std::clamp(gear, 1, 7) - 3);
+    }
     if (level <= 0.f) return;
-    fire(up ? SHIFT_UP : SHIFT_DOWN, level);
-    if (up && duck) duckT_ = SHIFT_DUCK_SEC;
+    c.level = level;
+    c.pos = 0;
+    if (up && duck && hard > 0.f) duckT_ = SHIFT_DUCK_SEC;
 }
 
 float Effects::sample(const std::vector<float>& pcm, double pos) {
@@ -142,10 +160,14 @@ void Effects::mix(float* l, float* r, int frames, float volume) {
                 x += sample(c.l, c.pos) * g; xr += sample(c.r, c.pos) * g;
                 c.pos = std::fmod(c.pos + step, (double)c.l.size());
             } else if (c.pos >= 0) {
-                float g = volume * ((name == SHIFT_UP || name == SHIFT_DOWN) ? SHIFT_GAIN
+                float g = volume * ((name == SHIFT_UP || name == SHIFT_DOWN) ? (c.cabin ? 1.85f : SHIFT_GAIN)
                                     : (name == "launch_build" || name == "launch_bang" || name == "boom") ? LAUNCH_GAIN : 1.f);
+                // Yield to reverse smoothly if the driver backs out during the greeting.
+                if (name == "chime") {
+                    c.level = std::min(c.level, 1.f - reverseLevel_);
+                }
                 x += sample(c.l, c.pos) * g * c.level; xr += sample(c.r, c.pos) * g * c.level;
-                c.pos += step;
+                c.pos += step * c.rate;
                 if (c.pos >= c.l.size() - 1) c.pos = -1;
             }
         }

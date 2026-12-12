@@ -35,7 +35,7 @@ enable_testing()
 add_executable(sc_tests tests/test_core.cpp)
 target_link_libraries(sc_tests soundcore)
 target_compile_definitions(sc_tests PRIVATE SC_PATCH_DIR="${CMAKE_SOURCE_DIR}/patches")
-add_test(NAME soundcore COMMAND sc_tests ${CMAKE_SOURCE_DIR}/../../open-blue-android/app/src/main/assets/effects)
+add_test(NAME soundcore COMMAND sc_tests ${CMAKE_SOURCE_DIR}/effects)
 
 # the Pi player (ALSA); only where ALSA is available
 find_package(ALSA QUIET)

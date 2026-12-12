@@ -9,7 +9,7 @@
 //     (ble_control.py: version 1, flags, speed x100, pedal x200, motor rpm, current x10, seq)
 //   - commands, as text: "sound <name>", "patch <path/to/patch.json>", "knob <name> <value>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
 //     "testdrive start|stop", "rev <0..1>" (revving in place; "rev off" to stop),
-//     "cue update|build|ready|problem" (a short tone for what the Pi is doing)
+//     "cue update|build|ready|problem" (spoken update status)
 // The speed arrives in whole km/h: it's smoothed, and the lag that adds taken back out with the
 // acceleration, as Open Blue does (PiLink); between readings it carries on, and the pedal glides.
 // A short gap in the data holds the last reading; with none for 1.5 s (car off, adapter gone) it
@@ -27,11 +27,13 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "engine.h"
+#include "announcements.h"
 #include "speedtracker.h"
 
 using namespace sc;
@@ -54,7 +56,7 @@ struct Car {
     // through a gap up to HOLD_SEC the last reading is held (an OBD retry shouldn't drop the sound)
     static constexpr float HOLD_SEC = 1.5f, GAP_SEC = 0.25f;
     SpeedTracker speed;
-    float pedal = 0;
+    float pedal = 0, amps = 0, batteryAge = -1;
     int motorRpm = 0;
     bool reversing = false, piFresh = false;
     Clock::time_point lastFresh{};
@@ -69,6 +71,9 @@ struct Car {
         float raw = (uint16_t)(b[2] | b[3] << 8) / 100.f;
         pedal = std::min(1.f, b[4] / 200.f);
         motorRpm = (int16_t)(b[5] | b[6] << 8);
+        amps = (int16_t)(b[7] | b[8] << 8) / 10.f;
+        int age = flags >> 2;
+        batteryAge = age ? (age - 1) * 0.025f : -1.f;
         piFresh = flags & 1;
         reversing = flags & 2;
         if (!piFresh) return;
@@ -78,39 +83,6 @@ struct Car {
         speed.reading(raw, secs(now));
     }
     bool fresh() const { return lastFresh != Clock::time_point{} && std::chrono::duration<float>(Clock::now() - lastFresh).count() < HOLD_SEC; }
-};
-
-// Short tones for what the Pi is doing (an update came down, the player is being rebuilt, it's
-// ready, something went wrong), mixed over everything so they're heard with the engine quiet.
-struct Cues {
-    struct Note { float hz, sec; };
-    std::vector<Note> notes;
-    size_t note = 0;
-    float t = 0;
-    double phase = 0;
-    int sr = 48000;
-    static constexpr float LEVEL = 0.12f;      // about -18 dBFS: clear, not startling
-
-    bool start(const std::string& name) {
-        if (name == "update") notes = {{660, 0.12f}, {880, 0.18f}};                  // rising pair: news
-        else if (name == "build") notes = {{440, 0.25f}};                            // one low tone: working on it
-        else if (name == "ready") notes = {{523, 0.12f}, {659, 0.12f}, {784, 0.25f}}; // rising triad: done
-        else if (name == "problem") notes = {{494, 0.18f}, {370, 0.3f}};             // falling pair: something failed
-        else return false;
-        note = 0; t = 0; phase = 0;
-        return true;
-    }
-    void mix(float* l, float* r, int frames) {
-        for (int i = 0; i < frames && note < notes.size(); ++i) {
-            const Note& n = notes[note];
-            float env = std::min(1.f, std::min(t / 0.01f, (n.sec - t) / 0.04f));   // 10 ms in, 40 ms out
-            phase += n.hz / sr;
-            float v = (float)(std::sin(2 * M_PI * phase) + 0.25 * std::sin(4 * M_PI * phase)) * LEVEL * std::max(0.f, env);
-            l[i] += v; r[i] += v;
-            t += 1.f / sr;
-            if (t >= n.sec + 0.05f) { note++; t = 0; }                               // a short gap between notes
-        }
-    }
 };
 
 static int openSocket(const std::string& path) {
@@ -179,6 +151,7 @@ int main(int argc, char** argv) {
     if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0) std::fprintf(stderr, "(no real-time priority: running at normal priority)\n");
 
     Engine engine((int)rate, fx);
+    engine.setDriveMix(DriveMix{});
     Sound snd;
     std::string perr;
     if (soundByName(soundName, snd)) engine.setSound(snd);
@@ -186,10 +159,12 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "sound: %s, effects from %s\n", engine.soundInfo().name, fx.c_str());
 
     Car car;
-    Cues cues;
-    cues.sr = (int)rate;
+    Announcements cues((int)rate, fx);
     float rev = -1.f, pedalGlide = -1.f;
-    const float glideK = 1.f - std::exp(-(float)period / rate / 0.03f);   // the pedal glides between readings (~30 ms)
+    // Patches glide parameters across each block and the gearbox smooths torque
+    // separately. Let tip-in through quickly, easing off a little more gently.
+    const float attackK = 1.f - std::exp(-(float)period / rate / 0.010f);
+    const float releaseK = 1.f - std::exp(-(float)period / rate / 0.018f);
     const int frames = (int)period;
     std::vector<float> l(frames), r(frames);
     std::vector<int16_t> pcmBuf(frames * 2);
@@ -223,10 +198,25 @@ int main(int argc, char** argv) {
                     continue;
                 }
             }
-            else if (cmd == "volume") engine.setVolume(std::clamp(std::stof(arg), 0.f, 1.f));
+            else if (cmd == "volume") {
+                cues.volume = std::clamp(std::stof(arg), 0.f, 1.f);
+                engine.setVolume(cues.volume);
+            }
             else if (cmd == "gearshifts") engine.setGearshifts(arg == "1" || arg == "on" || arg == "true");
+            else if (cmd == "mix") {
+                DriveMix mix{};
+                if (arg == "off") mix = {0,0,0,0,0,0,0};
+                else {
+                    std::istringstream values(arg);
+                    bool valid = true;
+                    for (float* v : {&mix.load, &mix.pedal, &mix.cabin, &mix.cruise, &mix.regen, &mix.level, &mix.detail})
+                        if (!(values >> *v) || !std::isfinite(*v) || *v < 0 || *v > 1) valid = false;
+                    if (!valid) continue;
+                }
+                engine.setDriveMix(mix);
+            }
             else if (cmd == "cruisesettle") engine.setCruiseSettle(arg == "1" || arg == "on" || arg == "true");
-            else if (cmd == "cue") { if (!cues.start(arg)) { std::fprintf(stderr, "unknown cue: %s\n", arg.c_str()); continue; } }
+            else if (cmd == "cue") { if (!cues.start(arg)) { std::fprintf(stderr, "unknown or missing spoken cue: %s\n", arg.c_str()); continue; } }
             else if (cmd == "testdrive") arg == "start" ? engine.startTestDrive() : engine.stopTestDrive();
             else if (cmd == "rev") rev = arg == "off" ? -1.f : std::clamp(std::stof(arg), 0.f, 1.f);
             else { std::fprintf(stderr, "unknown command: %s\n", text.c_str()); continue; }
@@ -237,11 +227,15 @@ int main(int argc, char** argv) {
         Inputs in;
         if (fresh) {
             float p = car.reversing ? 0.f : car.pedal;
+            const float glideK = p > pedalGlide ? attackK : releaseK;
             pedalGlide = pedalGlide < 0.f ? p : pedalGlide + (p - pedalGlide) * glideK;
             in.pedal = pedalGlide;
             in.speedMs = car.speed.next(Car::secs(Clock::now()), (float)frames / rate) / 3.6f;
             in.accel = car.reversing ? 0.f : car.speed.accel();
             in.motorRpm = car.motorRpm;
+            in.batteryAmps = car.amps;
+            if (car.batteryAge >= 0 && car.piFresh)
+                in.batteryAge = car.batteryAge + std::chrono::duration<float>(Clock::now() - car.lastFresh).count();
             in.reversing = car.reversing;
         } else {
             pedalGlide = -1.f;

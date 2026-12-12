@@ -15,6 +15,7 @@
 #                                        switch back to the Pi playing the sound itself
 #   sudo ./install_service.sh uninstall  stop it and remove the service
 #   ./install_service.sh status          is it running?
+#   ./install_service.sh boot            show boot timing and audio startup milestones
 #   ./install_service.sh logs            follow its log (Ctrl+C to stop following)
 #
 # What install does:
@@ -23,8 +24,8 @@
 #   - switches Bluetooth on at boot
 #   - writes /etc/default/virtual-car-sound with the start options (edit to change them)
 #   - writes /etc/systemd/system/virtual-car-sound.service, enables and starts it
-# Before each start the service runs update.sh: if the Pi is online it pulls the latest code
-# from GitHub (fast-forward only, never over local changes); offline it just starts.
+# Native and data-only use local files at start and update in the background.
+# The Python audio mode updates before starting (fast-forward only).
 # The service runs as the user who ran sudo and logs to the system journal. It restarts
 # whenever it exits or hangs (systemd watchdog), with no limit on restarts, and the Pi's
 # hardware watchdog reboots the board if the whole system ever freezes. The phone app's settings are kept in ~/.config/virtual-car-sound/.
@@ -169,7 +170,7 @@ SupplementaryGroups=bluetooth audio dialout
 WorkingDirectory=$DIR
 EnvironmentFile=-$DEFAULTS
 Environment=PYTHONUNBUFFERED=1
-# update from GitHub first if online (never fails the start: the leading '-')
+# Returns immediately for native and data-only modes (they update after startup).
 ExecStartPre=-$DIR/update.sh
 ExecStart=$DIR/.venv/bin/python $DIR/main.py \$VCS_ARGS
 Restart=always
@@ -257,6 +258,11 @@ case "$CMD" in
     install) install ;;
     uninstall|remove) uninstall ;;
     status) systemctl --no-pager status "$NAME" ;;
+    boot)
+        systemd-analyze time || true
+        systemd-analyze critical-chain "$NAME.service" || true
+        journalctl -b -u "$NAME" -o short-monotonic --no-pager | grep -E 'Starting |Started |update:|starting car link|native sound: starting|player: audio:|car: adapter|first live|retrying|restarting|failed|Failed' || true
+        ;;
     logs) journalctl -u "$NAME" -f -n 50 ;;
-    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|logs]" >&2; exit 2 ;;
+    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|logs|boot]" >&2; exit 2 ;;
 esac

@@ -765,13 +765,22 @@ class Settings:
     # --native-sound: the native engine's own sound and gearbox (not the Python voices')
     native_sound: str = "V8"
     native_gears: bool = True
+    realism: bool = True
+    mix_load: float = 0.8
+    mix_pedal: float = 0.65
+    mix_cabin: float = 0.6
+    mix_cruise: float = 1.0
+    mix_regen: float = 0.85
+    mix_level: float = 1.0
+    mix_detail: float = 0.45
 
 
 # Settings the phone changes are saved here and restored at the next start, so the car
 # comes up the way it was left. Only the fields below are stored.
 SETTINGS_FILE = Path.home() / ".config" / "virtual-car-sound" / "settings.json"
 SAVED_FIELDS = ("voice", "volume", "effects", "small_speaker", "virtual_gears", "cruise_quiet",
-                "idle_hum", "native_sound", "native_gears")
+                "idle_hum", "native_sound", "native_gears", "realism", "mix_load", "mix_pedal",
+                "mix_cabin", "mix_cruise", "mix_regen", "mix_level", "mix_detail")
 
 
 def sd_notify(message: str):
@@ -1270,18 +1279,16 @@ def run_headless(args, settings, link):
 class BackgroundUpdate:
     """Keeps trying to update from GitHub after the start, for a Pi whose Wi-Fi comes up late.
 
-    The service updates once as it starts (update.sh, ExecStartPre) but gives the network only a
-    few seconds: at boot Wi-Fi is often not connected yet, and the update is skipped. This
-    tries again every RETRY_SEC for a while once running, and rebuilds the native player here
-    (update.sh --build: minutes on a Pi, at the lowest priority) rather than holding up the start.
+    Native and data-only start from disk. Wait until the engine is running
+    before checking GitHub or building the player, then retry if Wi-Fi is late.
     An update or a rebuilt player applies at the next start -- straight away if the car isn't
     sending data (parked), never mid-drive.
     """
-    RETRY_SEC, TRIES = 60.0, 30
+    FIRST_CHECK_SEC, RETRY_SEC, TRIES = 15.0, 60.0, 30
 
     def __init__(self, log, cue=None):
         self.log = log
-        self.cue = cue or (lambda name: None)   # a short tone on the Pi's speakers (native sound)
+        self.cue = cue or (lambda name: None)   # spoken status on the Pi's speakers (native sound)
         self.pending = False             # updated: a restart applies it
         self._stop = threading.Event()
 
@@ -1294,8 +1301,8 @@ class BackgroundUpdate:
     def _run(self):
         import subprocess
         script = Path(__file__).resolve().parent / "update.sh"
-        for _ in range(self.TRIES):
-            if self._stop.wait(self.RETRY_SEC):
+        for attempt in range(self.TRIES):
+            if self._stop.wait(self.RETRY_SEC if attempt else self.FIRST_CHECK_SEC):
                 return
             # --build: the native player is rebuilt here, in the background, not at boot.
             # Its output line by line, as it happens, so each step can be heard (cues).
@@ -1338,6 +1345,7 @@ def run_data_only(args, settings, link, native=None):
     def log(msg):
         print(f"[{time.monotonic() - t0:6.1f}s] {msg}", flush=True)
 
+    log("starting car link")
     link.log = log
     link.start()
     engine = DataEngine(settings, link, log=log)
@@ -1348,13 +1356,13 @@ def run_data_only(args, settings, link, native=None):
         native.log = log
         engine.native = native
         import packs
-        native.patches = packs.installed()        # sound packs' patches (packs.py), by name
+        native.patches = native_sound.EV_PATCHES | packs.installed()
         voices = list(native_sound.SOUNDS) + list(native.patches)    # what the phone can pick from
         settings.native_sound = native_sound.ALIASES.get(settings.native_sound, settings.native_sound)
         if settings.native_sound not in voices:
             settings.native_sound = native_sound.DEFAULT_SOUND
         if native.patches:
-            log(f"packs: {len(native.patches)} sound(s) from installed packs")
+            log(f"native sound: {len(native.patches)} bundled and installed patches")
         native.start()
     control = ble_control.make_control(engine, voices, save_settings, log=log)
     control.start()
@@ -1371,7 +1379,7 @@ def run_data_only(args, settings, link, native=None):
                 try:
                     if not packs.install_waiting(log):
                         continue
-                    native.patches = packs.installed()
+                    native.patches = native_sound.EV_PATCHES | packs.installed()
                     control.voices[:] = list(native_sound.SOUNDS) + list(native.patches)
                     native._sent.pop("sound", None)       # a pack replaced: its patch is loaded afresh
                     native.command("patch ")              # (the player forgets which one it has)
@@ -1405,7 +1413,7 @@ def run_data_only(args, settings, link, native=None):
                     stamp = getattr(r, "updated_at", None) if r is not None else None
                     if stamp != last_stamp:
                         last_stamp = stamp
-                        native.telemetry(control._telemetry())
+                        native.telemetry(control._telemetry(native=True))
                     native.settings(settings)
                 errors = 0
             except Exception as e:      # one bad tick must not stop the data

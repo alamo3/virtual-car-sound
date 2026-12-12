@@ -5,6 +5,7 @@
 #include <numeric>
 
 #include "dsp.h"
+#include "voice_levels.h"
 
 namespace sc {
 
@@ -84,7 +85,7 @@ bool TestDrive::step(float dt) {
 
 // --- Engine ----------------------------------------------------------------------------------
 Engine::Engine(int sampleRate, const std::string& effectsDir)
-    : sr_(sampleRate), effects_(sampleRate, effectsDir), tires_(sampleRate), la_(std::max(2, (int)(LOOKAHEAD_SEC * sampleRate))),
+    : sr_(sampleRate), cabin_(sampleRate), effects_(sampleRate, effectsDir), tires_(sampleRate), la_(std::max(2, (int)(LOOKAHEAD_SEC * sampleRate))),
       lifeLoad_(0.25f, sampleRate, 0x4C1F), lifeRpm_(0.4f, sampleRate, 0x4C20) {
     for (int s = 0; s < 4; ++s) voices_[s] = makeVoice((Sound)s, sampleRate);
     delayL_.reset(new float[la_ - 1]()); delayR_.reset(new float[la_ - 1]());
@@ -129,7 +130,7 @@ void Engine::setPatch(std::unique_ptr<PatchVoice> p) {
     }
     patch_ = std::move(p);
     patchInfo_ = SoundInfo{patch_->info().name.c_str(), pi.idle, pi.redline, pi.isEngine, pi.hasGears};
-    if (sameRange) return;
+    if (sameRange) { voiceDb_ = voiceTrimDb(patchInfo_.name); return; }
     sound_ = Sound::V8;                // so setSound sees a change
     setSound(Sound::PATCH);
 }
@@ -139,6 +140,7 @@ void Engine::setSound(Sound s) {
     if (dct_ && s == sound_) return;   // the same sound again (hosts resend settings): keep its gearbox as it is
     sound_ = s;
     const SoundInfo& in = soundInfo();
+    voiceDb_ = voiceTrimDb(in.name);
     dct_ = std::make_unique<Dct>(in.idle, in.redline);
     shiftsSeen_ = downSeen_ = -1;      // a different sound's gearbox: don't hear its count change as a shift
 }
@@ -189,24 +191,37 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
         st.overrun = st.engaged ? 0.f : std::min(1.f, clamp01((directRpm_ - si.idle) / (si.redline - si.idle)) + 0.2f);
     }
 
+    bool driving = active_ && !in.reversing && in.revThrottle < 0.f && in.holdRpm <= 0.f;
+    response_.step(dt, pedal, kmh, in.accel, in.batteryAmps, testDrive_ ? -1.f : in.batteryAge,
+                   driving, cruiseSettle_ && !testDrive_, mix_);
+    st.load = clamp01(st.load * response_.loadScale);
+    if (mix_.regen > 0.f && driving)
+        st.recovery = response_.recovery * (sound_ == Sound::TURBOFAN ? mix_.regen : 1.f);
+    readout_.recovery = response_.recovery;
+    readout_.loadScale = response_.loadScale;
+
     // fade in at the start and out at the end, so there's no click
     float target = active_ ? 1.f : 0.f;
     fade_ = fade_ < target ? std::min(target, fade_ + dt * 3.f) : std::max(target, fade_ - dt * 5.f);
     const float vol = volume_ * fade_;
 
-    if (!chimed_) { chimed_ = true; effects_.chime(); }
-    Effects::Launch launch = sound_ == Sound::TURBOFAN ? Effects::Launch::BOOM
-                           : (sound_ == Sound::HYPERCAR ? Effects::Launch::EV : Effects::Launch::NONE);
+    // The Pi renders silence while waiting for the car. Save the greeting for
+    // the first active block and skip it on a restart while already driving.
+    if (!chimed_ && active_) {
+        chimed_ = true;
+        if (!in.reversing && kmh < 2.f && pedal < 0.03f) effects_.chime();
+    }
+    Effects::Launch launch = sound_ == Sound::HYPERCAR ? Effects::Launch::EV : Effects::Launch::NONE;
     if (sound_ == Sound::PATCH) {
         const std::string& pl = patch_->info().launch;
         launch = pl == "boom" ? Effects::Launch::BOOM : pl == "ev" ? Effects::Launch::EV : Effects::Launch::NONE;
     }
     effects_.step(dt, kmh, in.hasPedal ? pedal : st.load, in.reversing, launch);
-    // shifts made while driving hard get the shift sound; sounds without a torque cut dip under it
+    // Layer engagement over the gearbox torque cut or rev match.
     if (st.gear >= 1 && si.hasGears) {
         float effortNow = in.hasPedal ? pedal : st.throttle;
-        if (shiftsSeen_ >= 0 && st.shifts != shiftsSeen_) effects_.shift(true, effortNow, !si.isEngine);
-        if (downSeen_ >= 0 && st.downshifts != downSeen_) effects_.shift(false, effortNow, false);
+        if (shiftsSeen_ >= 0 && st.shifts != shiftsSeen_) effects_.shift(true, effortNow, !si.isEngine, st.gear);
+        if (downSeen_ >= 0 && st.downshifts != downSeen_) effects_.shift(false, effortNow, false, st.gear);
     }
     shiftsSeen_ = st.shifts;
     downSeen_ = st.downshifts;
@@ -220,7 +235,7 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
                         kmh < IDLE_MAX_KMH && pedal < IDLE_PEDAL;
     idleT_ = idling ? idleT_ + dt : 0.f;
     const float settleTo = idleT_ > IDLE_AFTER_SEC ? std::pow(10.f, IDLE_DB / 20.f)
-                         : steadyT_ > CRUISE_AFTER_SEC ? std::pow(10.f, CRUISE_DB / 20.f) : 1.f;
+                         : steadyT_ > CRUISE_AFTER_SEC ? std::pow(10.f, CRUISE_DB * (1.f - mix_.cruise) / 20.f) : 1.f;
     cruiseGain_ += (settleTo - cruiseGain_) * (1.f - std::exp(-dt / (settleTo < cruiseGain_ ? CRUISE_DOWN_SEC : CRUISE_UP_SEC)));
     // ...with a little life in it: a slow drift in load and revs, eased in and out
     life_ += (clamp01((steadyT_ - 1.f) / 2.f) - life_) * (1.f - std::exp(-dt / 0.3f));
@@ -232,7 +247,7 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
 
     LayeredVoice& v = sound_ == Sound::PATCH ? *patch_ : *voices_[(int)sound_];
     v.volume = vol;
-    lastSt_ = st; lastPedal_ = in.hasPedal ? pedal : st.throttle; lastAccel_ = in.accel; lastMotor_ = (float)std::abs(in.motorRpm);
+    lastSt_ = st; lastPedal_ = in.hasPedal ? clamp01(pedal * response_.loadScale) : st.throttle; lastAccel_ = in.accel; lastMotor_ = (float)std::abs(in.motorRpm);
     lastRev_ = in.reversing; lastYaw_ = in.yawRate;
     haveLast_ = true;
     v.set(st, lastPedal_, lastAccel_, lastMotor_, lastRev_, lastYaw_);
@@ -266,6 +281,8 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     }
     settlePrev_ = cruiseGain_;
 
+    cabin_.process(l, r, frames, mix_, response_, voiceDb_, vol);
+
     // the rev limiter: engines chop on its fuel cuts themselves; the others stutter with it
     float cutTarget = (!si.isEngine && si.hasGears && st.cut) ? LIMITER_CUT_LEVEL : 1.f;
     if (cutTarget < 1.f || cutGain_ < 1.f) {
@@ -282,7 +299,7 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
 
     readout_.rpm = st.rpm; readout_.kmh = kmh; readout_.load = st.load; readout_.gear = st.gear; readout_.limiter = st.limiter;
     readout_.tires = tires_.squeal();
-    readout_.settled = cruiseGain_ < 0.9f;
+    readout_.settled = cruiseGain_ < 0.9f || response_.ease * mix_.cruise > 0.4f;
     readout_.testDrive = testDrive_ ? testDrive_->stage() : nullptr;
     readout_.testDriveStage = testDrive_ ? testDrive_->stageIndex() : -1;
     readout_.testDriveT = testDrive_ ? testDrive_->t : 0.f;

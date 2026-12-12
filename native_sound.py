@@ -25,6 +25,8 @@ SOCKET = "/tmp/vcs-sound.sock"
 
 # the native sounds, as the phone app and settings name them -> the player's names
 SOUNDS = {"V8": "v8", "Hypercar": "hypercar", "Turbofan": "turbofan", "Warp bubble": "warp"}
+EV_PATCHES = {name: str(HERE / "soundcore" / "patches" / (name.lower() + ".json"))
+              for name in ("Flux", "Aurora", "Vortex", "Solstice", "Ion")}
 DEFAULT_SOUND = "V8"
 # the V8 took the Flat-6's place: its old name (a saved setting, an older app) means the V8
 ALIASES = {"Flat-6": "V8"}
@@ -86,6 +88,10 @@ class NativeSound:
             if self.set_output_volume:
                 self.set_output_volume(device, log=self.log)
             cmd = [str(PLAYER), "--socket", SOCKET, "--device", device, "--effects", str(EFFECTS)]
+            # Shorter writes pick up pedal changes sooner. Keep the old buffer available
+            # for devices that underrun at the shorter period.
+            if os.getenv("VCS_SAFE_BUFFER") != "1":
+                cmd.extend(["--period", "256", "--periods", "4"])
             self.log(f"native sound: starting the player on {device}")
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             self._sent.clear()                   # a fresh player: send every setting again
@@ -101,10 +107,14 @@ class NativeSound:
     def _read_state(self, proc):
         """The player's state, a JSON line on stdout a few times a second: for the phone's remote."""
         import json
+        first_live = True
         for line in proc.stdout:
             try:
                 self.state = json.loads(line)
                 self.state_at = time.monotonic()
+                if first_live and self.state.get("live"):
+                    self.log(f"player: first live car data on {self.state.get('snd')}")
+                    first_live = False
             except ValueError:
                 pass
 
@@ -131,7 +141,7 @@ class NativeSound:
             return False                         # not up yet (or restarting)
 
     def telemetry(self, packet: bytes):
-        """A reading of the car: the 10-byte packet the phone gets."""
+        """Local 10-byte reading with BMS age in the spare flag bits."""
         self._send(packet)
 
     def command(self, text: str):
@@ -149,10 +159,13 @@ class NativeSound:
 
     def settings(self, s):
         """Sends the settings that changed (the sound, volume, gearshifts) -- cheap to call often."""
+        from ble_control import MIX_KEYS
+        mix = " ".join(f"{getattr(s, key):.2f}" for key in MIX_KEYS) if s.realism else "off"
         patch = self.patches.get(s.native_sound)          # a pack's sound: a patch file (packs.py)
         want = {
             "sound": SOUNDS.get(s.native_sound, SOUNDS[DEFAULT_SOUND]),
             "volume": f"{max(0.0, min(1.0, s.volume)):.2f}",
+            "mix": mix,
             "gearshifts": "1" if (self.gearshifts and s.native_gears) else "0",
             # the saved "cruise quiet" setting: at a steady cruise the engine settles down
             "cruisesettle": "1" if s.cruise_quiet else "0",

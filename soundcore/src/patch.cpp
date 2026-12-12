@@ -1572,7 +1572,8 @@ public:
         v[LIMITER] = s.limiter ? 1.f : 0.f; v[CUT] = s.cut ? 1.f : 0.f; v[ENGAGED] = s.engaged ? 1.f : 0.f; v[TIME] = time;
         // regenerating: off the pedal and slowing (an EV's engine braking), eased over 0.1 s
         const float regenTo = s.speedKmh > 3.f ? clamp01((-accel - 0.3f) / 2.7f) * (1.f - clamp01(pedal / 0.08f)) : 0.f;
-        regen += (regenTo - regen) * std::min(1.f, dt / 0.1f);
+        if (s.recovery >= 0) regen = s.recovery;
+        else regen += (regenTo - regen) * std::min(1.f, dt / 0.1f);
         const bool moving = s.speedKmh > (wasMoving ? 0.5f : 1.5f);
         v[REGEN] = regen; v[POWER] = clamp01(s.load) - regen; v[REVERSE] = reversing ? 1.f : 0.f;
         v[TURN] = clampf(yaw / 0.5f, -1.f, 1.f); v[MOVING] = moving ? 1.f : 0.f;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../tools/drive.h"
+#include "../tools/announcements.h"
 #include "engine.h"
 #include "json.h"
 #include "loopset.h"
@@ -825,6 +826,159 @@ static void sweepPlaysAtTheRevsAsked() {
     CHECK(std::fabs(hz - 4 * 5000 / 120.0) < 3, "a sweep held at 5000 rpm plays order 4 at %.1f Hz (wanted %.1f)", hz, 4 * 5000 / 120.0);
 }
 
+// Compare the same engine with and without effects so the voice itself
+// cannot mask a greeting lost while waiting for the first telemetry packet.
+static void cabinCues(const std::string& fx) {
+    if (fx.empty()) return;
+    Engine cabin(48000, fx), dry(48000);
+    Inputs in;
+    auto difference = [&](bool active, int blocks) {
+        cabin.setActive(active);
+        dry.setActive(active);
+        float peak = 0, a[256], b[256], c[256], d[256];
+        while (blocks-- > 0) {
+            cabin.render(in, a, b, 256);
+            dry.render(in, c, d, 256);
+            for (int i = 0; i < 256; ++i) peak = std::max(peak, std::fabs(a[i] - c[i]));
+        }
+        return peak;
+    };
+    CHECK(difference(false, 400) < 1e-5f, "silent before connection");
+    CHECK(difference(true, 400) > 0.02f, "greeting after late connection");
+    difference(false, 100);
+    CHECK(difference(true, 400) < 1e-5f, "no second greeting on reconnect");
+    in.reversing = true;
+    CHECK(difference(true, 285) > 0.02f, "reverse cue");
+    CHECK(difference(true, 285) > 0.02f, "reverse repeats");
+    in.reversing = false;
+    difference(true, 120);
+    CHECK(difference(true, 100) < 1e-5f, "reverse fades away");
+}
+
+static void realismControls() {
+    DriveMix mix;
+    DriveResponse light, heavy;
+    for (int i = 0; i < 400; ++i) {
+        light.step(.005f, .4f, 60, 0, 12, .3f, true, true, mix);
+        heavy.step(.005f, .4f, 60, 0, 180, .3f, true, true, mix);
+    }
+    CHECK(light.loadScale < .95f && heavy.loadScale > 1.1f, "current changes sustained effort");
+    CHECK(light.ease > .1f && light.ease < .6f, "cruise relief begins progressively");
+    heavy.step(.005f, .95f, 60, 1, 180, .3f, true, true, mix);
+    CHECK(heavy.attack > .4f && light.attack == 0, "pedal attack");
+    for (int i = 0; i < 400; ++i) {
+        light.step(.005f, 0, 60, -1, 0, .2f, true, true, mix);
+        heavy.step(.005f, 0, 60, -1, -80, .2f, true, true, mix);
+    }
+    CHECK(heavy.recovery > .8f && light.recovery < .1f, "regen follows current");
+    for (int i = 0; i < 400; ++i)
+        heavy.step(.005f, 0, 60, -1, -80, 2.f, true, true, mix);
+    CHECK(std::fabs(heavy.recovery - .7f / 2.7f) < .001f, "stale current uses deceleration");
+    CHECK(std::fabs(heavy.loadScale - 1.f) < .001f, "no stale load correction");
+    heavy.step(.005f, 0, 0, 0, 0, -1, true, true, mix);
+    CHECK(heavy.impact > 0, "settling impulse");
+    heavy.step(.005f, 0, 0, 0, 0, -1, true, true, mix);
+    CHECK(heavy.impact == 0, "no repeated settling impulses");
+
+    Engine a(48000), b(48000);
+    a.setDriveMix({0,0,0,0,0,0,0});
+    Inputs in;
+    in.speedMs = 16; in.pedal = .42f; in.batteryAmps = 200; in.batteryAge = .25f;
+    float l[256], r[256], x[256], y[256];
+    bool identical = true, finite = true;
+    for (int i = 0; i < 500; ++i) {
+        if (i == 200) a.setDriveMix(mix);
+        a.render(in, l, r, 256);
+        b.render(in, x, y, 256);
+        if (i < 200) identical &= std::equal(l, l + 256, x) && std::equal(r, r + 256, y);
+        for (float sample : l) finite &= std::isfinite(sample) && std::fabs(sample) < .891f;
+        CHECK(a.readout().gear == b.readout().gear, "sound load changed the gear");
+    }
+    CHECK(identical && finite && a.readout().loadScale > 1.1f, "bypass and live mix");
+}
+
+static void jetThrust() {
+    Engine jet(48000);
+    jet.setSound(Sound::TURBOFAN);
+    jet.setGearshifts(true);
+    Inputs in;
+    in.speedMs = 18.f;
+    auto power = [&](float pedal) {
+        in.pedal = pedal;
+        float l[256], r[256];
+        double energy = 0, differences = 0;
+        float previous = 0;
+        for (int i = 0; i < 500; ++i) {
+            jet.render(in, l, r, 256);
+            for (float x : l) {
+                if (i >= 400) {
+                    energy += x * x;
+                    differences += (x - previous) * (x - previous);
+                }
+                previous = x;
+            }
+        }
+        // At steady pedal the low drive tones should dominate. A loud
+        // broadband exhaust raises the energy in adjacent-sample differences.
+        CHECK(differences < 0.005 * energy, "Turbofan steady high-frequency energy");
+        return energy;
+    };
+    double dry = power(0.68f);
+    double full = power(1.f);
+    CHECK(jet.readout().gear == -1, "Turbofan should spool continuously");
+    CHECK(full > 2 * dry, "progressive swell under full pedal at constant speed");
+    CHECK(power(0.1f) < dry, "Turbofan winds down after lift");
+}
+
+static void driveAndSpeech(const std::string& fx) {
+    if (fx.empty()) return;
+    Effects effects(48000, fx);
+    auto shiftPeak = [&](bool up, float pedal) {
+        effects.shift(up, pedal, false, 3);
+        float peak = 0;
+        for (int block = 0; block < 100; ++block) {
+            float l[256]{}, r[256]{};
+            effects.mix(l, r, 256, 0.25f);
+            for (float x : l) peak = std::max(peak, std::fabs(x));
+        }
+        return peak;
+    };
+    float light = shiftPeak(true, 0.35f), hard = shiftPeak(true, 1.f);
+    CHECK(light > 0.01f && hard > light * 2 && hard < 0.4f, "shift follows load");
+    CHECK(shiftPeak(false, 0.f) > 0.01f, "coasting downshift");
+    effects.step(0.01f, 5, 0, true, Effects::Launch::NONE);
+    // Compare against reverse alone, which still plays.
+    Effects reverse(48000, fx);
+    reverse.step(0.01f, 5, 0, true, Effects::Launch::NONE);
+    effects.shift(true, 1.f, false, 2);
+    float l[256]{}, r[256]{}, a[256]{}, b[256]{};
+    effects.mix(l, r, 256, 1);
+    reverse.mix(a, b, 256, 1);
+    CHECK(std::equal(l, l + 256, a), "no shift in reverse");
+
+    Announcements speech(44100, fx);
+    CHECK(!speech.start("invalid"), "unknown announcement");
+    for (auto key : {"update", "build", "ready", "problem"})
+        CHECK(speech.start(key), "missing announcement %s", key);
+    speech.volume = 1;
+    int last = 0;
+    for (int block = 0; block < 1800; ++block) {
+        std::fill_n(l, 256, 0.f);
+        std::fill_n(r, 256, 0.f);
+        speech.mix(l, r, 256);
+        for (float x : l) if (std::fabs(x) > 0.01f) last = block;
+    }
+    CHECK(last > 1100 && last < 1700, "speech queue played through at 44.1 kHz (%d)", last);
+    speech.volume = 0;
+    speech.start("update");
+    float peak = 0;
+    for (int block = 0; block < 300; ++block) {
+        speech.mix(l, r, 256);
+        for (float x : l) peak = std::max(peak, std::fabs(x));
+    }
+    CHECK(peak == 0, "muted speech");
+}
+
 int main(int argc, char** argv) {
     std::string fx = argc > 1 ? argv[1] : "";
     sweepPlaysAtTheRevsAsked();
@@ -837,6 +991,10 @@ int main(int argc, char** argv) {
     speedTrackerIsSmooth();
     cruiseSettles();
     idleSettles();
+    cabinCues(fx);
+    driveAndSpeech(fx);
+    jetThrust();
+    realismControls();
     everySoundPlaysCleanly(fx);
     patchErrorsSayWhy();
     patchKnobsAndEvents();
