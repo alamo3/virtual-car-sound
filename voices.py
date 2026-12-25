@@ -60,7 +60,7 @@ def _ev_gain(st: State, level: float, idle_level: float = 0.5) -> float:
 # (b) regenerates the bass as its own 2nd/4th harmonics ("virtual bass"): the ear hears the
 # missing fundamental from its overtones, so the note still sounds as deep as it is.
 # Full-wave rectification makes those harmonics in proportion to the bass level.
-SMALL_SPEAKER = False
+from car_data import SMALL_SPEAKER
 # Tuned to the measured USB speaker (analysis/speaker/, hearing.py): -12 dB at 100 Hz,
 # -6.5 dB at 125 Hz, full level from ~160 Hz, and its own +6 dB resonance at 200 Hz.
 SMALL_HP_HZ = 120.0          # below this the small-speaker path is cut

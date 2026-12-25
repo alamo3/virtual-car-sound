@@ -148,6 +148,12 @@ EOF
     echo "-- mode: $(grep -q -- '--data-only' "$DEFAULTS" && echo 'data only (no sound on the Pi)' || \
         (grep -q -- '--native-sound' "$DEFAULTS" && echo 'native sound on the Pi' || echo 'sound on the Pi'))"
 
+    # only the Python audio mode updates before it starts; native and data-only do it in the
+    # background once running, and on a Pi 3 even a script that does nothing costs a second
+    local pre="ExecStartPre=-$DIR/update.sh"
+    grep -qE '^VCS_ARGS=.*--(native-sound|data-only)' "$DEFAULTS" && \
+        pre="# no update.sh here: this mode updates in the background (re-run the installer after changing mode)"
+
     cat > "$UNIT" <<EOF
 [Unit]
 Description=Virtual car sound engine
@@ -170,8 +176,7 @@ SupplementaryGroups=bluetooth audio dialout
 WorkingDirectory=$DIR
 EnvironmentFile=-$DEFAULTS
 Environment=PYTHONUNBUFFERED=1
-# Returns immediately for native and data-only modes (they update after startup).
-ExecStartPre=-$DIR/update.sh
+$pre
 ExecStart=$DIR/.venv/bin/python $DIR/main.py \$VCS_ARGS
 Restart=always
 RestartSec=3
