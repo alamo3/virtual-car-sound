@@ -16,6 +16,7 @@
 #   sudo ./install_service.sh uninstall  stop it and remove the service
 #   ./install_service.sh status          is it running?
 #   ./install_service.sh boot            show boot timing and audio startup milestones
+#   ./install_service.sh test            build and run the sound engine's tests on this Pi (slow; optional)
 #   ./install_service.sh logs            follow its log (Ctrl+C to stop following)
 #
 # What install does:
@@ -92,9 +93,8 @@ install() {
         echo "-- native sound: installing build tools and building soundcore/"
         apt-get install -y -qq cmake g++ libasound2-dev >/dev/null || echo "   (couldn't install the build tools: no network?)"
         sudo -u "$RUN_USER" cmake -S "$DIR/soundcore" -B "$DIR/soundcore/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-        sudo -u "$RUN_USER" cmake --build "$DIR/soundcore/build" -j2
-        # the test results: each sound's level and speed (x real time), any failures, the verdict
-        sudo -u "$RUN_USER" "$DIR/soundcore/build/sc_tests" "$DIR/soundcore/effects" | sed 's/^/   /'
+        # just the player, one job at a time: two at once run a 1 GB Pi out of memory (see update.sh)
+        sudo -u "$RUN_USER" cmake --build "$DIR/soundcore/build" --target sc_player -j1
     fi
 
     # ffmpeg: reads the mp3 recordings some voices use (Raspberry Pi OS Lite lacks it);
@@ -233,6 +233,18 @@ EOF
     echo "  sudo $0 uninstall          remove it"
 }
 
+# The sound engine's tests, built and run here: each sound's level and speed (x real time) on this
+# Pi, any failures, the verdict. Not needed to play sound; useful after adding a heavy voice.
+run_tests() {
+    if [ "$(id -u)" -eq 0 ]; then
+        echo "Run this without sudo:  $0 test" >&2
+        exit 1
+    fi
+    cmake -S "$DIR/soundcore" -B "$DIR/soundcore/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
+    cmake --build "$DIR/soundcore/build" --target sc_tests -j1
+    "$DIR/soundcore/build/sc_tests" "$DIR/soundcore/effects"
+}
+
 uninstall() {
     need_root uninstall
     systemctl disable --now "$NAME" 2>/dev/null || true
@@ -263,6 +275,7 @@ case "$CMD" in
         systemd-analyze critical-chain "$NAME.service" || true
         journalctl -b -u "$NAME" -o short-monotonic --no-pager | grep -E 'Starting |Started |update:|starting car link|native sound: starting|player: audio:|car: adapter|first live|retrying|restarting|failed|Failed' || true
         ;;
+    test) run_tests ;;
     logs) journalctl -u "$NAME" -f -n 50 ;;
-    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|logs|boot]" >&2; exit 2 ;;
+    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|logs|boot|test]" >&2; exit 2 ;;
 esac
