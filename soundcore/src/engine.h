@@ -126,6 +126,7 @@ private:
     SoundInfo patchInfo_{};
     DriveMix mix_{0,0,0,0,0,0,0};
     DriveResponse response_;
+    float pressFrom_ = 0, lastPressPedal_ = 0;   // the pedal a press is measured from
     CabinMix cabin_;
     Effects effects_;
     Tires tires_;

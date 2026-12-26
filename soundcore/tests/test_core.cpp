@@ -142,7 +142,7 @@ static void everyPatchPlaysCleanly(const std::string& fx) {
         Engine e(48000, fx);
         std::string err;
         bool ok = e.loadPatch(path.string(), &err);
-        if (!ok && err.find("can't read") != std::string::npos && err.find("sounds/extracted") != std::string::npos) {
+        if (!ok && err.find("can't read") != std::string::npos && (err.find("sounds/extracted") != std::string::npos || err.find("sounds/elevenlabs") != std::string::npos)) {
             std::printf("skipped %s: its recordings aren't here (%s)\n", path.filename().c_str(), err.c_str());
             continue;
         }
@@ -316,6 +316,44 @@ static void speedTrackerIsSmooth() {
     CHECK(worst < 0.06f, "speed tracker steps %.3f km/h", worst);
     CHECK(std::fabs(err / n) < 0.4f, "speed tracker error %.2f", err / n);
     CHECK(last == 0.f, "speed tracker doesn't stop at zero (%.2f)", last);
+}
+
+// lifting off and slowing down from a settled cruise never gets louder than the cruise was -- the
+// settle holds, and regen tones stay under it -- on every sound the Pi lists, with its drive mix;
+// a press while slowing brings the sound back
+static void slowingDownIsNeverLouder() {
+    struct Case { const char* name; Sound s; const char* patch; };
+    const Case cases[] = {{"V8", Sound::V8, nullptr}, {"Hypercar", Sound::HYPERCAR, nullptr}, {"Turbofan", Sound::TURBOFAN, nullptr},
+                          {"Warp bubble", Sound::WARP, nullptr}, {"", Sound::PATCH, "flux"}, {"", Sound::PATCH, "aurora"},
+                          {"", Sound::PATCH, "vortex"}, {"", Sound::PATCH, "solstice"}, {"", Sound::PATCH, "ion"}, {"", Sound::PATCH, "jetsons"}};
+    for (const Case& c : cases) {
+        Engine e(48000);
+        e.skipChime(); e.setDriveMix(DriveMix{});
+        std::string err;
+        if (c.patch) { bool ok = e.loadPatch(std::string(SC_PATCH_DIR) + "/" + c.patch + ".json", &err); CHECK(ok, "%s", err.c_str()); if (!ok) continue; }
+        else e.setSound(c.s);
+        std::vector<float> l(256), r(256);
+        float v = 80 / 3.6f, pedal = 0.15f;
+        const float dt = 256.f / 48000;
+        double en[4] = {}; int n[4] = {};                   // cruise, slowing, just before the press, after it
+        for (float t = 0; t < 26; t += dt) {                // 14 s cruise, 9 s lift, then a press
+            float want = t < 14 ? 0.15f : t < 23 ? 0.f : 0.6f;
+            pedal += std::clamp(want - pedal, -0.8f * dt, 4.f * dt);
+            float a = t < 14 ? 0.f : t < 23 ? -1.7f * std::min(1.f, (t - 14) / 0.5f) : 2.f;
+            v = std::max(0.f, v + a * dt);
+            Inputs in; in.hasPedal = true; in.pedal = pedal; in.speedMs = v; in.accel = a; in.motorRpm = (int)(v * 3.6f * 77.5f);
+            in.batteryAmps = t < 14 ? 25.f : t < 23 ? -60.f : 150.f; in.batteryAge = 0.05f;
+            e.render(in, l.data(), r.data(), 256);
+            int k = t > 11 && t < 14 ? 0 : t > 14.5f && t < 23 ? 1 : t > 23.5f ? 3 : -1;
+            auto add = [&](int i) { for (float x : l) en[i] += x * x; for (float x : r) en[i] += x * x; n[i] += 512; };
+            if (k >= 0) add(k);
+            if (t > 21 && t < 23) add(2);
+        }
+        double db[4]; for (int i = 0; i < 4; ++i) db[i] = 10 * std::log10(en[i] / n[i] + 1e-7);   // floor -70 dB
+        std::printf("slowing down %-12s cruise %.1f, slowing %+.1f dB, a press after it %+.1f dB\n", e.soundInfo().name, db[0], db[1] - db[0], db[3] - db[2]);
+        CHECK(db[1] < db[0] + 0.5, "%s: %.1f dB louder slowing down than cruising", e.soundInfo().name, db[1] - db[0]);
+        CHECK(db[3] > db[2] + 3, "%s: a press only brings it up %.1f dB", e.soundInfo().name, db[3] - db[2]);
+    }
 }
 
 // cruise settle: a steady cruise eases the engine down ~6 dB; a press brings it straight back
@@ -989,6 +1027,7 @@ int main(int argc, char** argv) {
     sameSoundAgainKeepsTheGearbox();
     tiresSquealOnlyHardAndFast();
     speedTrackerIsSmooth();
+    slowingDownIsNeverLouder();
     cruiseSettles();
     idleSettles();
     cabinCues(fx);

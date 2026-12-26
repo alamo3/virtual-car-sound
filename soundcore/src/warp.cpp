@@ -68,13 +68,13 @@ public:
             spawn(Kind::SWELL, 1.3f, 0.22f);
         }
         if (pedalRate_ < -2.5f && sinceCollapse_ > 1.f) { sinceCollapse_ = 0.f; spawn(Kind::COLLAPSE, 1.3f, 0.5f); }
-        if (lastKmh_ >= 20.f && kmh < 20.f && acc < -1.5f) spawn(Kind::DROP, 1.6f, 0.5f);
+        if (lastKmh_ >= 20.f && kmh < 20.f && acc < -1.5f) spawn(Kind::DROP, 1.6f, 0.2f);
         lastPedal_ = p; lastKmh_ = kmh;
         for (auto& e : events_) if (e.active && (e.kind == Kind::INFLATE || e.kind == Kind::SWELL))
             e.punch = p > (e.kind == Kind::INFLATE ? 0.7f : 0.8f);
 
         // random events (rates per second)
-        float stress = clamp01(std::fabs(acc) / 3.f);
+        float stress = clamp01(acc / 3.f);          // speeding up only: slowing down stays calm
         float heavy = clamp01((load - 0.5f) / 0.5f) * (0.3f + 0.7f * speedN);
         if (rnd_.chance((0.15f + 2.2f * std::pow(speedN, 1.2f)) * dt)) streak(rnd_.uniform(0.25f, 0.9f) * (1.25f - 0.6f * speedN));
         if (rnd_.chance((0.02f + 0.5f * std::pow(stress, 1.5f)) * dt)) groan(stress);

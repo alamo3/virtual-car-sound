@@ -20,7 +20,8 @@ public:
     float impact = 0;
 
     void step(float dt, float pedal, float kmh, float accel, float amps, float age,
-              bool driving, bool cruising, const DriveMix& mix) {
+              bool driving, bool cruising, const DriveMix& mix,
+              bool easing = false, bool idling = false) {
         // Positive battery current means discharge. Age is relative to the
         // BMS sample, not the much faster packets that repeat its value.
         const float valid = driving && age >= 0 && std::isfinite(amps)
@@ -45,12 +46,15 @@ public:
         glide(recovery, driving ? regen : 0.f, dt, 0.11f);
 
         // Gradual, frequency-dependent cruise relief. A pedal stab reopens
-        // the top end quickly, a small correction comes back more slowly.
+        // the top end quickly, a small press more slowly.
         float steadiness = (1.f - smoothstep(std::fabs(accel) / 0.8f))
                           * (1.f - smoothstep(std::fabs(lag_ - pedal) / 0.07f));
         float calm = driving && cruising ? smoothstep((kmh - 16.f) / 12.f) * steadiness
                                         * (1.f - smoothstep((pedal - 0.3f) / 0.35f)) : 0;
-        glide(ease, calm, dt, calm > ease ? 4.5f : lerp(0.65f, 0.09f, clamp01(attack + release)));
+        // Lifting off or slowing down keeps the relief there is; once stopped it
+        // hands over slowly to the idle's own settling.
+        if (easing && !idling) calm = std::max(calm, ease);
+        glide(ease, calm, dt, calm > ease || (easing && idling) ? 4.5f : lerp(0.65f, 0.09f, attack));
 
         // A single soft engagement, torque reversal or settling pulse. Hysteresis
         // keeps quantized low-speed data from retriggering it on every packet.

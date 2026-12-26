@@ -23,10 +23,14 @@ constexpr float SPEED_FROM_KMH = 30.f, SPEED_FULL_KMH = 120.f, SPEED_GAIN_DB = 3
 //  - cruising: steady (above CRUISE_MIN_KMH, acceleration under CRUISE_ACCEL, the pedal within
 //    CRUISE_PEDAL of its 2 s average, no shift) for CRUISE_AFTER_SEC -> CRUISE_DB
 //  - idling: stopped (under IDLE_MAX_KMH, off the pedal) for IDLE_AFTER_SEC -> IDLE_DB
-// eased down over ~CRUISE_DOWN_SEC; any change brings it back within ~CRUISE_UP_SEC
+// eased down over ~CRUISE_DOWN_SEC. Only asking for more brings it back (within ~CRUISE_UP_SEC): the
+// pedal PRESS over the lowest it has been lately, or real acceleration. Lifting off or slowing down
+// keeps whatever quiet there is, all the way into the idle: an engine swelling as the car slows is
+// the wrong way round.
 constexpr float CRUISE_MIN_KMH = 20.f, CRUISE_ACCEL = 0.35f, CRUISE_PEDAL = 0.06f, CRUISE_AFTER_SEC = 4.f;
 constexpr float CRUISE_DB = -8.f, CRUISE_DOWN_SEC = 2.5f, CRUISE_UP_SEC = 0.12f;
 constexpr float IDLE_MAX_KMH = 2.f, IDLE_PEDAL = 0.03f, IDLE_AFTER_SEC = 3.f, IDLE_DB = -9.f;
+constexpr float PRESS = 0.08f, PRESS_ACCEL = 0.5f, WORKING_PEDAL = 0.35f;   // held at more pedal than that: working (a hill)
 constexpr float CRUISE_LIFE_LOAD = 0.06f, CRUISE_LIFE_RPM = 0.004f;   // the life in it: slow load / rev drift
 // hill effort (as Effort.kt)
 constexpr float EF_MIN_KMH = 18.f, EF_MIN_PEDAL = 0.15f, EF_LEARN_SEC = 90.f, EF_NOW_SEC = 3.f, EF_GAIN = 0.5f, EF_MAX = 0.8f;
@@ -192,8 +196,13 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     }
 
     bool driving = active_ && !in.reversing && in.revThrottle < 0.f && in.holdRpm <= 0.f;
+    const bool lifting = pedal < lastPressPedal_ - 1e-5f;
+    lastPressPedal_ = pedal;
+    pressFrom_ = pedal < pressFrom_ ? pedal : pressFrom_ + (pedal - pressFrom_) * (1.f - std::exp(-dt / 2.f));
+    const bool easing = driving && cruiseSettle_ && !testDrive_ && in.accel < PRESS_ACCEL &&
+                        pedal < pressFrom_ + PRESS && (pedal < WORKING_PEDAL || lifting);
     response_.step(dt, pedal, kmh, in.accel, in.batteryAmps, testDrive_ ? -1.f : in.batteryAge,
-                   driving, cruiseSettle_ && !testDrive_, mix_);
+                   driving, cruiseSettle_ && !testDrive_, mix_, easing, idleT_ > IDLE_AFTER_SEC);
     st.load = clamp01(st.load * response_.loadScale);
     if (mix_.regen > 0.f && driving)
         st.recovery = response_.recovery * (sound_ == Sound::TURBOFAN ? mix_.regen : 1.f);
@@ -226,7 +235,7 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     shiftsSeen_ = st.shifts;
     downSeen_ = st.downshifts;
 
-    // cruise settle: a steady cruise eases the engine down; any change brings it straight back
+    // cruise settle: a steady cruise eases the engine down; pressing brings it straight back, slowing doesn't
     cruisePedal_ += (pedal - cruisePedal_) * (1.f - std::exp(-dt / 2.f));
     const bool steady = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && in.holdRpm <= 0.f && !in.reversing && kmh > CRUISE_MIN_KMH &&
                         std::fabs(in.accel) < CRUISE_ACCEL && std::fabs(pedal - cruisePedal_) < CRUISE_PEDAL && st.shifting <= 0.f;
@@ -234,8 +243,9 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     const bool idling = cruiseSettle_ && !testDrive_ && in.revThrottle < 0.f && in.holdRpm <= 0.f && !in.reversing &&
                         kmh < IDLE_MAX_KMH && pedal < IDLE_PEDAL;
     idleT_ = idling ? idleT_ + dt : 0.f;
-    const float settleTo = idleT_ > IDLE_AFTER_SEC ? std::pow(10.f, IDLE_DB / 20.f)
+    float settleTo = idleT_ > IDLE_AFTER_SEC ? std::pow(10.f, IDLE_DB / 20.f)
                          : steadyT_ > CRUISE_AFTER_SEC ? std::pow(10.f, CRUISE_DB * (1.f - mix_.cruise) / 20.f) : 1.f;
+    if (easing) settleTo = std::min(settleTo, cruiseGain_);
     cruiseGain_ += (settleTo - cruiseGain_) * (1.f - std::exp(-dt / (settleTo < cruiseGain_ ? CRUISE_DOWN_SEC : CRUISE_UP_SEC)));
     // ...with a little life in it: a slow drift in load and revs, eased in and out
     life_ += (clamp01((steadyT_ - 1.f) / 2.f) - life_) * (1.f - std::exp(-dt / 0.3f));

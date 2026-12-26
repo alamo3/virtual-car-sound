@@ -6,7 +6,7 @@
   "knobs": {
     "bloom": {"value": 1, "min": 0, "max": 1.6},
     "space": {"value": 0.24, "min": 0, "max": 0.6},
-    "return": {"value": 1, "min": 0, "max": 2}
+    "return": {"value": 0.35, "min": 0, "max": 2}
   },
   "controls": [
     {"id":"push","type":"value","value":{"src":"pedal","smooth":[0.008,0.07]}},
