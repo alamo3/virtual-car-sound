@@ -230,6 +230,32 @@ class Sweep(unittest.TestCase):
             self.assertAlmostEqual(at(side, "distortion", 1000), percent, delta=0.3)
 
 
+class PackFolder(unittest.TestCase):
+    def test_deleted_by_hand(self):
+        """A pack folder deleted (or half deleted) by hand is noticed, and its sounds aren't offered."""
+        import shutil
+        import packs
+        with tempfile.TemporaryDirectory() as d, patch("packs.PACKS", Path(d)):
+            self.assertEqual(packs.stamp(), ())
+            pack = Path(d) / "P"
+            (pack / "patches").mkdir(parents=True)
+            for n in "ab":
+                (pack / f"patches/{n}.json").write_text('{"nodes": []}')
+            (pack / "pack.json").write_text(json.dumps({"format": 1, "name": "P", "patches": [
+                {"name": n, "file": f"patches/{n}.json"} for n in "ab"]}))
+            full = packs.stamp()
+            self.assertEqual(packs.stamp(), full)
+            self.assertEqual(list(packs.installed()), ["a", "b"])
+            (pack / "patches/a.json").unlink()
+            half = packs.stamp()
+            self.assertNotEqual(half, full)
+            self.assertEqual(list(packs.installed()), ["b"])
+            (Path(d) / ".P.unpacking").mkdir()
+            self.assertEqual(packs.stamp(), half)
+            shutil.rmtree(pack)
+            self.assertEqual((packs.stamp(), packs.installed()), ((), {}))
+
+
 class Health(unittest.TestCase):
     """The recorder and its report: what they say about a dropped dongle, low voltage and a power cut."""
     FINE = {"power": 0, "usb": {"1-1": "Vgate [0403:6015] = the OBD dongle", "1-2": "DAC [1:2]"},

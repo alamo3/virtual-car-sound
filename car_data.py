@@ -480,6 +480,7 @@ def run_data_only(args, settings, link, native=None, voices=()):
         engine.native = native
         native.start()               # first: opening the speaker needs none of what follows
         import packs
+        packs_seen = packs.stamp()
         native.patches = native_sound.EV_PATCHES | packs.installed()
         voices = list(native_sound.SOUNDS) + list(native.patches)    # what the phone can pick from
         settings.native_sound = native_sound.ALIASES.get(settings.native_sound, settings.native_sound)
@@ -499,10 +500,16 @@ def run_data_only(args, settings, link, native=None, voices=()):
         def watch_packs():
             # a sound pack dropped in the inbox or on a stick (packs.py): unpacked while running,
             # its sounds added to the phone's list (which is sent again every few seconds)
+            # -- and one deleted by hand taken off it
+            seen = packs_seen
             while not stop.wait(5.0):
                 try:
-                    if not packs.install_waiting(log):
+                    added, now = packs.install_waiting(log), packs.stamp()
+                    if not added and now == seen:
                         continue
+                    if not added:
+                        log("packs: the packs folder was changed by hand; reading it again")
+                    seen = now
                     native.patches = native_sound.EV_PATCHES | packs.installed()
                     control.voices[:] = list(native_sound.SOUNDS) + list(native.patches)
                     native._sent.pop("sound", None)       # a pack replaced: its patch is loaded afresh

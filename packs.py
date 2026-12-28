@@ -234,6 +234,19 @@ def install_waiting(log=print) -> bool:
     return changed
 
 
+def stamp() -> tuple:
+    """Changes when a pack is added, replaced or deleted (also by hand). Cheap: no patch is read."""
+    found = []
+    try:
+        for d in PACKS.iterdir():
+            if d.is_dir() and not d.name.startswith("."):
+                for p in (d / "pack.json", d / "patches"):
+                    found.append((str(p), p.stat().st_mtime_ns if p.exists() else 0))
+    except OSError:
+        pass
+    return tuple(sorted(found))
+
+
 def installed() -> dict[str, str]:
     """The sounds of every installed pack that can play: the name the phone shows -> the patch file."""
     out: dict[str, str] = {}
