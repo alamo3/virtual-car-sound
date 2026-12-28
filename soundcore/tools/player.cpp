@@ -10,6 +10,7 @@
 //   - commands, as text: "sound <name>", "patch <path/to/patch.json>", "knob <name> <value>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
 //     "testdrive start|stop", "rev <0..1>" (revving in place; "rev off" to stop),
 //     "cue update|build|ready|problem" (spoken update status)
+//     "sound v8real" is the V8 whose test drive first plays a real V8's recording, to compare them
 // The speed arrives in whole km/h: it's smoothed, and the lag that adds taken back out with the
 // acceleration, as Open Blue does (PiLink); between readings it carries on, and the pedal glides.
 // A short gap in the data holds the last reading; with none for 1.5 s (car off, adapter gone) it
@@ -34,6 +35,7 @@
 
 #include "engine.h"
 #include "announcements.h"
+#include "recording.h"
 #include "speedtracker.h"
 
 using namespace sc;
@@ -155,11 +157,14 @@ int main(int argc, char** argv) {
     Sound snd;
     std::string perr;
     if (soundByName(soundName, snd)) engine.setSound(snd);
-    else if (!engine.loadPatch(soundName, &perr)) std::fprintf(stderr, "patch: %s\n", perr.c_str());
+    else if (soundName != "v8real" && !engine.loadPatch(soundName, &perr)) std::fprintf(stderr, "patch: %s\n", perr.c_str());
     std::fprintf(stderr, "sound: %s, effects from %s\n", engine.soundInfo().name, fx.c_str());
 
     Car car;
     Announcements cues((int)rate, fx);
+    Recording real((int)rate, fx + "/real_v8.wav");
+    bool compare = soundName == "v8real";          // the V8, its test drive after the real recording
+    if (compare) engine.setSound(Sound::V8);
     float rev = -1.f, pedalGlide = -1.f;
     // Patches glide parameters across each block and the gearbox smooths torque
     // separately. Let tip-in through quickly, easing off a little more gently.
@@ -184,7 +189,12 @@ int main(int argc, char** argv) {
             msg[n] = 0;
             std::string text((char*)msg);
             std::string cmd = text.substr(0, text.find(' ')), arg = text.find(' ') == std::string::npos ? "" : text.substr(text.find(' ') + 1);
-            if (cmd == "sound" && soundByName(arg, snd)) { engine.setSound(snd); patchPlaying.clear(); }
+            if (cmd == "sound" || (cmd == "patch" && !arg.empty())) {      // (resent every 2 s: only a change stops it)
+                const bool was = compare;
+                compare = cmd == "sound" && arg == "v8real";
+                if (was && !compare) real.stop();
+            }
+            if (cmd == "sound" && (compare || soundByName(arg, snd))) { engine.setSound(compare ? Sound::V8 : snd); patchPlaying.clear(); }
             else if (cmd == "patch") {
                 if (arg.empty()) { patchPlaying.clear(); continue; }   // "patch ": forget it, so the next is loaded even if the same file
                 if (arg == patchPlaying) continue;      // the one playing, asked for again (settings are resent): not loaded again
@@ -201,6 +211,7 @@ int main(int argc, char** argv) {
             else if (cmd == "volume") {
                 cues.volume = std::clamp(std::stof(arg), 0.f, 1.f);
                 engine.setVolume(cues.volume);
+                real.volume = cues.volume;
             }
             else if (cmd == "gearshifts") engine.setGearshifts(arg == "1" || arg == "on" || arg == "true");
             else if (cmd == "mix") {
@@ -217,7 +228,11 @@ int main(int argc, char** argv) {
             }
             else if (cmd == "cruisesettle") engine.setCruiseSettle(arg == "1" || arg == "on" || arg == "true");
             else if (cmd == "cue") { if (!cues.start(arg)) { std::fprintf(stderr, "unknown or missing spoken cue: %s\n", arg.c_str()); continue; } }
-            else if (cmd == "testdrive") arg == "start" ? engine.startTestDrive() : engine.stopTestDrive();
+            else if (cmd == "testdrive") {
+                real.stop();
+                engine.stopTestDrive();
+                if (arg == "start" && !(compare && real.start())) engine.startTestDrive();
+            }
             else if (cmd == "rev") rev = arg == "off" ? -1.f : std::clamp(std::stof(arg), 0.f, 1.f);
             else { std::fprintf(stderr, "unknown command: %s\n", text.c_str()); continue; }
             if (lastCmd[cmd] != text) { lastCmd[cmd] = text; std::fprintf(stderr, "command: %s\n", text.c_str()); }
@@ -243,9 +258,12 @@ int main(int argc, char** argv) {
         }
         in.revThrottle = rev;
         engine.setActive(fresh || engine.testDriving() || rev >= 0.f);
+        // the comparison is made parked: driving off ends the recording
+        if (real.playing() && fresh && in.speedMs > 1.5f) real.stop();
 
         auto t0 = Clock::now();
         engine.render(in, l.data(), r.data(), frames);
+        if (real.mix(l.data(), r.data(), frames)) engine.startTestDrive();      // now ours
         cues.mix(l.data(), r.data(), frames);
         for (int i = 0; i < frames; ++i) {
             pcmBuf[2 * i] = (int16_t)std::lround(std::clamp(l[i], -1.f, 1.f) * 32767);
@@ -271,7 +289,7 @@ int main(int argc, char** argv) {
             lastState = Clock::now();
             const Readout& ro = engine.readout();
             std::printf("{\"snd\":\"%s\",\"g\":%d,\"rpm\":%.0f,\"kmh\":%.1f,\"lim\":%d,\"td\":\"%s\",\"ur\":%d,\"cpu\":%.1f,\"live\":%d,\"cs\":%d}\n",
-                        engine.soundInfo().name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, ro.testDrive ? ro.testDrive : "",
+                        engine.soundInfo().name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, real.playing() ? "real V8 recording" : ro.testDrive ? ro.testDrive : "",
                         underruns, 100.0 * cpuWin / std::max(audioWin, 1e-9), car.fresh() ? 1 : 0, ro.settled ? 1 : 0);
             std::fflush(stdout);
             cpuWin = audioWin = 0;

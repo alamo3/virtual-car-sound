@@ -41,6 +41,17 @@ class DriveMixTest(unittest.TestCase):
             self.reader.battery_current = None
             self.assertEqual(self.control._telemetry(native=True)[1], 1)
 
+    def test_real_v8_comparison(self):
+        commands = []
+        self.player.command = commands.append
+        self.control.voices[:] = list(native_sound.SOUNDS)
+        self.control.handle("voice V8 vs real recording")
+        self.player.settings(self.settings)
+        self.assertIn("sound v8real", commands)
+        self.control.handle("testdrive start")
+        self.assertEqual(commands[-1], "testdrive start")
+        self.assertTrue((native_sound.EFFECTS / "real_v8.wav").exists())
+
     def test_round_trip(self):
         commands = []
         self.player.command = commands.append

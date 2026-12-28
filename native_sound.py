@@ -24,7 +24,9 @@ EFFECTS = HERE / "soundcore" / "effects"
 SOCKET = "/tmp/vcs-sound.sock"
 
 # the native sounds, as the phone app and settings name them -> the player's names
-SOUNDS = {"V8": "v8", "Hypercar": "hypercar", "Turbofan": "turbofan", "Warp bubble": "warp"}
+SOUNDS = {"V8": "v8", "Hypercar": "hypercar", "Turbofan": "turbofan", "Warp bubble": "warp",
+          # the V8, whose test drive first plays a real V8 through the same speakers, to compare
+          "V8 vs real recording": "v8real"}
 EV_PATCHES = {name: str(HERE / "soundcore" / "patches" / (name.lower() + ".json"))
               for name in ("Flux", "Aurora", "Vortex", "Solstice", "Ion")}
 DEFAULT_SOUND = "V8"
