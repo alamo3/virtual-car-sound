@@ -153,6 +153,8 @@ def explain(hdr: str, hexed: str) -> list[str]:
                                big_endian=s.get("big", False), skew=obd.MOTOR_SKEW if s["cmd"] == "22E001" else 0)
         if v is not None:
             found.append(f"{name.removeprefix('IONIQ5_').replace('_', ' ').lower()}: {v:g} {s['unit']}")
+    if (gear := obd.gear_of(payload)) and hdr == "7E2":
+        found.append(f"gear selector: {gear}")
     text = payload[3:].strip(b"\x00\xaa\xff ")
     if len(text) >= 4 and all(32 <= c < 127 for c in text):
         found.append(f"text: {text.decode('ascii')}")

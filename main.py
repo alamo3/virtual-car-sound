@@ -623,7 +623,7 @@ class Engine:
         triggers = self.events.step(
             dt, speed, pedal_n, fresh,
             current=r.battery_current if r else None,
-            signed_rpm=r.motor_rpm_signed if r else None,
+            gear=r.gear if r else None,
             data_age=(now - r.rpm_at) if r else 1e9,
             reverse_test=s.reverse_test, virtual_gears=fx_gears,
             regen_fade=REGEN_FADE)

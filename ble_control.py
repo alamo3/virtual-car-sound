@@ -25,7 +25,7 @@ scans for the service, connects and talks over three characteristics:
            Turbofan, Warp bubble)
   STATUS   read + notify, JSON, about once a second:
              {"v": voice, "vol": volume, "kmh": speed, "info": engine line,
-              "car": data fresh?, "fx": .., "vg": .., "cq": .., "ih": ..,
+              "car": data fresh?, "sel": the car's selector, P R N D or "", "fx": .., "vg": .., "cq": .., "ih": ..,
               "msg": last problem, e.g. a voice that failed to load ("" when all is well),
               with --native-sound also "nat": {"eq": [bass, mids, treble], "gears": gearbox on, "g": gear, "rpm", "kmh",
               "lim": limiter, "td": test drive stage or "", "ur": underruns, "cpu": %,
@@ -39,7 +39,7 @@ scans for the service, connects and talks over three characteristics:
            raw (not smoothed: the app smooths it itself, so it isn't delayed twice), for apps
            that make the sound themselves (Open Blue plays it through Android Auto):
              u8  version (1)
-             u8  flags: bit0 data fresh, bit1 reversing
+             u8  flags: bit0 data fresh, bit1 reversing (selector in R)
              u16 speed, km/h x 100
              u8  accelerator pedal, % x 2 (0..200)
              i16 motor rpm, signed (negative in reverse; 0 if unknown)
@@ -397,9 +397,9 @@ class ControlServer:
         info = (e.info or "").strip()
         native = getattr(e, "native", None)
         st = {"v": s.native_sound if native is not None else s.voice, "vol": round(s.volume, 2), "kmh": round(e.speed, 1),
-              "info": info[:60], "car": bool(e.fresh), "fx": s.effects,
+              "info": info[:60], "car": bool(e.fresh), "sel": getattr(getattr(e, "reader", None), "gear", None) or "", "fx": s.effects,
               "vg": s.virtual_gears, "cq": s.cruise_quiet, "ih": round(s.idle_hum, 2),
-              "msg": (self._notice() or getattr(e, "message", "") or "")[:100]}
+              "msg": (self._notice() or getattr(e, "message", "") or "")[:90]}
         if native is not None:
             nat = {"eq": [round(getattr(s, k), 1) for k in EQ_KEYS], "gears": bool(s.native_gears), "real": s.realism,
                    "mix": [round(100 * getattr(s, k)) for k in MIX_KEYS]}

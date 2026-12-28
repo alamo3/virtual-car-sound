@@ -128,6 +128,73 @@ class Remote(unittest.TestCase):
         self.assertLessEqual(len(self.control._status()), 512)
 
 
+class Gear(unittest.TestCase):
+    """The selector, from replies recorded on the car, through to the reversing flag."""
+    SEEN = {"P": "62E004FFFF0000EC05F60200000000AE7100100000000004000000000000FFF80000",
+            "R": "62E004FFFF0000EC05F602000000009C7107100000000004000000000000FFF80000",
+            "N": "62E004FFFF0000EC05F602000000009A7106100000000004000000000000FFF80000",
+            "D": "62E004FFFF0000EC05F602000000009A7105100000000004000000000000FFF80000"}
+
+    def test_decode(self):
+        for gear, reply in self.SEEN.items():
+            self.assertEqual(obd.gear_of(bytes.fromhex(reply)), gear)
+            self.assertIn(f"gear selector: {gear}", obd_debug.explain("7E2", reply))
+        for bad in ("", "62E004", self.SEEN["R"][:34], "62E005" + self.SEEN["R"][6:], self.SEEN["R"].replace("7107", "7103")):
+            self.assertIsNone(obd.gear_of(bytes.fromhex(bad)))
+
+    def reader(self):
+        """A reader on a fake car: set .lever and .kmh; .asked counts selector reads."""
+        car = SimpleNamespace(lever="P", kmh=0, asked=0)
+
+        class Elm:
+            def read_vcu_fast(_):
+                return {"pedal": 0.0, "speed": float(car.kmh)}
+
+            def read_mode22(_, hdr, cmd, rax=None, timeout=0):
+                car.asked += 1
+                return bytes.fromhex(self.SEEN.get(car.lever, ""))
+        return car, obd.IoniqReader(Elm(), rpm_every=0)
+
+    def drive(self, reader, seconds, clock):
+        for _ in range(int(seconds / 0.03)):
+            clock[0] += 0.03
+            reader.poll_once()
+
+    def test_follows_the_lever(self):
+        car, r = self.reader()
+        clock = [100.0]
+        with patch("obd.time.monotonic", lambda: clock[0]):
+            for lever in "PRNDRP":
+                car.lever = lever
+                self.drive(r, 0.6, clock)
+                self.assertEqual(r.gear, lever)
+            car.lever, car.kmh = "D", 5
+            self.drive(r, 1.2, clock)
+            car.kmh, car.asked = 60, 0
+            self.drive(r, 20, clock)
+            self.assertEqual((r.gear, car.asked), ("D", 0))     # at speed the pedal isn't held up
+            car.lever, car.kmh = "R", 4
+            self.drive(r, 1.2, clock)
+            self.assertEqual(r.gear, "R")
+            car.lever, car.kmh = "?", 0                         # no answer: remembered briefly, then unknown
+            self.drive(r, 1, clock)
+            self.assertEqual(r.gear, "R")
+            self.drive(r, 4, clock)
+            self.assertIsNone(r.gear)
+
+    def test_reversing_is_the_lever_not_the_motor(self):
+        reader = SimpleNamespace(fresh=True, speed=0.0, pedal=0.0, motor_rpm=0, motor_rpm_signed=0, battery_current=0,
+                                 rpm_at=time.monotonic(), updated_at=time.monotonic(), gear="P")
+        e = car_data.DataEngine(car_data.Settings(), SimpleNamespace(reader=reader))
+        control = ble_control.ControlServer(e, [], lambda s: None)
+        for gear, rpm, reversing in (("P", 0, 0), ("R", 0, 2), ("R", 500, 2), ("D", -500, 0), ("N", -500, 0), (None, -500, 0)):
+            reader.gear, reader.motor_rpm_signed = gear, rpm
+            e.tick()
+            for native in (False, True):
+                self.assertEqual(control._telemetry(native=native)[1] & 2, reversing, (gear, rpm))
+            self.assertEqual(json.loads(control._status())["sel"], gear or "")
+
+
 class Power(unittest.TestCase):
     """restart / reboot, with systemctl, sudo and kill replaced: nothing here is really restarted."""
 

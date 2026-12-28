@@ -841,6 +841,8 @@ class App:
                 msg = msg or "The Pi's software is older than this app: the EQ and car queries need it updated."
             parts = [f"{nat.get('kmh', st.get('kmh', 0)):5.1f} km/h", f"gear {nat.get('g', '-')}", f"{nat.get('rpm', 0):5.0f} rpm",
                      "car live" if st.get("car") else "no car data"]
+            if st.get("sel"):
+                parts.insert(1, f"in {st['sel']}")
             if nat.get("td"):
                 parts.append(f"test: {nat['td']}")
             if nat.get("ur"):

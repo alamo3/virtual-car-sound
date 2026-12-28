@@ -241,6 +241,7 @@ class _NoData:
     """Stands in for the reader while the adapter is (re)connecting."""
     fresh = False
     speed = pedal = motor_rpm = motor_rpm_signed = battery_current = soc = None
+    gear = None
     rpm_at = updated_at = 0.0
 
 
@@ -347,7 +348,7 @@ def car_summary(self):
         rpm_s = "?" if r.motor_rpm_signed is None else f"{r.motor_rpm_signed:+.0f}"
         soc = "" if r.soc is None else f" | SOC {r.soc:.0f}%"
         return (f"car {r.rate_hz:4.1f} Hz | {r.speed:3.0f} km/h | pedal {r.pedal:5.1f} % "
-                f"| battery {amps} A | motor {rpm_s} rpm{soc}")
+                f"| {r.gear or 'gear ?'} | battery {amps} A | motor {rpm_s} rpm{soc}")
     return f"car: no data ({r.errors} errors) {r.last_error[:40]}"
 
 
@@ -385,7 +386,7 @@ class DataEngine:
         pedal_n = max(0.0, min(1.0, pedal / MAX_PEDAL))
         # reverse (and regen) detection, the same as when the Pi plays the sound
         self.events.step(dt, speed, pedal_n, fresh, current=r.battery_current,
-                         signed_rpm=r.motor_rpm_signed, data_age=now - r.rpm_at,
+                         gear=r.gear, data_age=now - r.rpm_at,
                          reverse_test=self.settings.reverse_test, virtual_gears=False,
                          regen_fade=REGEN_FADE)
         self.speed, self.pedal_n, self.fresh = speed, pedal_n, fresh
@@ -609,7 +610,7 @@ def build_parser():
                     help="with --car: read motor rpm every Nth cycle to calibrate the "
                          "rpm/km/h ratio (0 = never; pedal+speed then run at ~33 Hz). "
                          "Default 4, or 8 with --data-only: each rpm read holds up the "
-                         "pedal ~95 ms, and the phone only needs it to spot reversing")
+                         "pedal ~95 ms, and the phone hardly needs it")
     hl = ap.add_argument_group("headless (Raspberry Pi)")
     hl.add_argument("--bluetooth", action="store_true",
                     help="accept control from the phone app over Bluetooth LE (ble_control.py)")

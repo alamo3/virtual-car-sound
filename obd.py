@@ -619,6 +619,19 @@ def pedal_d_percent(raw: int) -> float:
 MOTOR_SKEW = -1  # this car's E001 block sits one byte earlier than OBDb's 2024 capture
 
 
+# The gear selector, in the VCU's 22E004 reply: low half of data byte 14 (bit 116, as OBDb has it).
+# Confirmed on this car by moving the lever P-R-N-D twice while recording.
+GEAR_BYTE = 14
+GEARS = {0: "P", 5: "D", 6: "N", 7: "R"}
+
+
+def gear_of(payload: bytes) -> str | None:
+    """"P", "R", "N" or "D" from a whole 22E004 reply; None if it isn't one."""
+    if payload[:3] != b"\x62\xE0\x04" or len(payload) <= 3 + GEAR_BYTE:
+        return None
+    return GEARS.get(payload[3 + GEAR_BYTE] & 0x0F)
+
+
 def did_reply_complete(buf: bytes, positive: bytes = b"62") -> bool:
     """True once a Mode 22 reply (or another service's, starting `positive`) is complete, so the adapter's timeout wait can be cut.
 
@@ -868,18 +881,24 @@ class IoniqReader(threading.Thread):
 
     Every cycle: VCU pedal (0-100 %) + speed (whole km/h) in one ~30 ms frame.
     Every `rpm_every`-th cycle: the battery-module block (~95 ms). From it: motor rpm (to
-    calibrate rpm-per-km/h), its SIGN (reverse), battery current (regen) and SOC.
+    calibrate rpm-per-km/h), battery current (regen) and SOC.
+    Stopped or slow: the gear selector (P, R, N, D), ~120 ms a read. Faster than GEAR_KMH it can't
+    change to anything that matters here, so it isn't read (unless it's unknown yet, or R).
     Plain attribute writes are atomic under the GIL, so no locking is needed.
 
     That read holds up the next pedal reading by ~95 ms, so it is kept out of the way:
       - while the pedal is moving (a tip-in or lift-off in progress) it waits, up to
         PEDAL_DEFER_MAX cycles, so the press reaches the sound without a gap;
       - above `cruise_kmh`, `cruise_every` (if set) replaces `rpm_every`: for --data-only,
-        where the phone only needs the block to spot reverse, which can't happen at speed.
+        where the phone hardly needs the block.
     """
 
     PEDAL_MOVING = 1.0       # % pedal change between readings that counts as moving
     PEDAL_DEFER_MAX = 12     # cycles (~0.4 s) the battery read may wait for the pedal
+    GEAR_KMH = 10.0
+    GEAR_STOPPED_SEC, GEAR_SLOW_SEC = 0.4, 1.0      # between selector reads
+    GEAR_DEFER_SEC = 0.4     # how long one may wait for a moving pedal
+    GEAR_LOST_SEC = 3.0      # reads failing this long: the gear isn't known any more
 
     def __init__(self, elm: Elm327, rpm_every: int = 4, stale_after: float = 0.5,
                  cruise_every: int | None = None, cruise_kmh: float = 15.0):
@@ -894,9 +913,11 @@ class IoniqReader(threading.Thread):
         self.pedal: float | None = None
         self.speed: float | None = None
         self.motor_rpm: float | None = None       # magnitude, for the speed ratio
-        self.motor_rpm_signed: float | None = None   # sign shows direction (reverse)
+        self.motor_rpm_signed: float | None = None   # sign shows direction
         self.battery_current: float | None = None    # A, signed (regen vs drive)
         self.soc: float | None = None
+        self.gear: str | None = None              # the selector: P, R, N, D; None: not known
+        self._gear_at = self._gear_asked = 0.0
         self.updated_at = 0.0
         self.rpm_at = 0.0
         self.rate_hz = 0.0
@@ -958,6 +979,27 @@ class IoniqReader(threading.Thread):
                 self.battery_current = vals.get("IONIQ5_BATTERY_CURRENT")
                 self.soc = vals.get("IONIQ5_HVBAT_SOC")
                 self.rpm_at = time.monotonic()
+        elif self._gear_due(time.monotonic()):      # never both in one cycle: the pedal is waiting
+            self._read_gear()
+
+    def _read_gear(self):
+        self._gear_asked = time.monotonic()
+        hdr, rax = HYUNDAI_ECUS["vcu"]
+        gear = gear_of(self.elm.read_mode22(hdr, "22E004", rax, timeout=0.3))
+        now = time.monotonic()
+        if gear is not None:
+            self.gear, self._gear_at = gear, now
+        elif now - self._gear_at > self.GEAR_LOST_SEC:
+            self.gear = None
+
+    def _gear_due(self, now: float) -> bool:
+        speed = self.speed or 0.0
+        if speed > self.GEAR_KMH and self.gear not in (None, "R"):
+            return False
+        wait = self.GEAR_STOPPED_SEC if speed < 1.0 else self.GEAR_SLOW_SEC
+        if self._pedal_moving:
+            wait += self.GEAR_DEFER_SEC
+        return now - self._gear_asked >= wait
 
     def _bms_due(self) -> bool:
         if not self.rpm_every:

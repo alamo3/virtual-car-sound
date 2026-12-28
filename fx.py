@@ -10,7 +10,7 @@ Effects (Effects):
   power-on   a soft rising bell arpeggio over a swell when the car first answers
 
 Events (DriveEvents) come from the car when it can tell us (battery current for regen,
-signed motor rpm for reverse) and from pedal/speed otherwise, so everything also works with
+the gear selector for reverse) and from pedal/speed otherwise, so everything also works with
 the sliders at a desk.
 """
 from __future__ import annotations

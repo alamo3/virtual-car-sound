@@ -7,8 +7,6 @@ from __future__ import annotations
 # shows both live). Usual Hyundai convention: current < 0 while regenerating.
 REGEN_CURRENT_SIGN = -1.0      # multiply current by this: positive = regenerating
 REGEN_FULL_A = 80.0            # regen current that gives the full regen sound
-REVERSE_RPM_SIGN = -1.0        # multiply motor rpm by this: positive = reversing
-REVERSE_MIN_RPM = 60.0
 LAUNCH_PEDAL_RATE = 2.0        # pedal travel per second (0..1 per s) that counts as a stab
 LAUNCH_MIN_PEDAL = 0.65
 LAUNCH_MAX_KMH = 50.0
@@ -48,9 +46,9 @@ class DriveEvents:
         self._speeds = []              # (time, speed) over the cruise window
         self._t = 0.0
 
-    def step(self, dt, speed, pedal, fresh, *, current=None, signed_rpm=None, data_age=1e9,
+    def step(self, dt, speed, pedal, fresh, *, current=None, gear=None, data_age=1e9,
              reverse_test=False, virtual_gears=False, regen_fade=0.35):
-        """Advance one tick; returns a list of triggers: 'launch', 'up', 'down', 'power_on'."""
+        """Advance one tick (gear: the car's selector, P R N D, or None if unknown); returns a list of triggers: 'launch', 'up', 'down', 'power_on'."""
         triggers = []
 
         # power-on: first fresh data, or fresh again after a long silence
@@ -70,15 +68,8 @@ class DriveEvents:
             target = off * min(1.0, max(0.0, (speed - 3.0) / 25.0))
         self.regen += (target - self.regen) * min(1.0, dt / 0.3)
 
-        # reverse: negative motor rpm (car) or the test switch (desk)
-        if signed_rpm is not None and live:
-            rev = REVERSE_RPM_SIGN * signed_rpm
-            if rev > REVERSE_MIN_RPM:
-                self.reverse = True
-            elif rev < REVERSE_MIN_RPM / 2:
-                self.reverse = False
-        else:
-            self.reverse = bool(reverse_test)
+        # reverse: the selector in R (car), or the test switch (desk)
+        self.reverse = gear == "R" if gear is not None else bool(reverse_test)
 
         # launch: a fast, deep pedal stab from low speed
         if self._prev_pedal is not None and dt > 0:
