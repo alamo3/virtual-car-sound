@@ -5,6 +5,7 @@
 // look-ahead limiter. A test drive can stand in for the car.
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <vector>
 #include <string>
@@ -13,6 +14,7 @@
 #include "dsp.h"
 #include "effects.h"
 #include "drive_mix.h"
+#include "eq.h"
 #include "patch.h"
 #include "tires.h"
 #include "voices.h"
@@ -93,6 +95,12 @@ public:
     const SoundInfo& soundInfo() const;  // the playing sound's name, rev range, ...
     void setVolume(float v) { volume_ = v; }
     void setDriveMix(const DriveMix& mix) { mix_ = mix; }
+    // bass, mids and treble, dB (-12..12, 0: flat)
+    void setEq(float bass, float mid, float treble) { eq_.set(bass, mid, treble); }
+    // something else to play through the same EQ and limiter (the player's real V8 recording); at
+    // MIX_IN_GAIN it comes out at its own level, as the output is trimmed after it
+    static constexpr float MIX_IN_GAIN = 4.f;
+    std::function<void(float*, float*, int)> mixIn;
     void setGearshifts(bool on) { gearshifts_ = on; }
     void setActive(bool on) { active_ = on; }      // fades in / out (no clicks)
     void skipChime() { chimed_ = true; }           // e.g. a host that already chimed, or switched sound mid-drive
@@ -130,6 +138,7 @@ private:
     CabinMix cabin_;
     Effects effects_;
     Tires tires_;
+    Eq eq_;
     std::unique_ptr<Dct> dct_;
     NeutralRev neutral_;
     Effort effort_;

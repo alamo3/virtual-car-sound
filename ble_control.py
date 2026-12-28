@@ -6,10 +6,15 @@ scans for the service, connects and talks over three characteristics:
   COMMAND  write, UTF-8 text, one command per write:
              voice <name>          switch voice
              volume <0..1>         master volume
-             set <key> <value>     effects | small_speaker | virtual_gears | cruise_quiet
+             set <key> <value>     effects | virtual_gears | cruise_quiet
                                    (1/0), idle_hum (0..1)
              set realism 0|1       native drive mix bypass
              set mix_<key> <0..1>  load, pedal, cabin, cruise, regen, level, detail
+             set eq_<band> <dB>    bass, mid, treble (-12..12): the native engine's EQ
+             obd <id> <hdr> <hex>  one read-only query to the car (obd_debug.py), e.g.
+                                   "obd 7 7E4 220101"; the reply comes on OBD
+             restart               restart the sound engine | reboot: the whole Pi (neither goes
+                                   through the engine, so they work when it's stuck)
              voices                send the voice list (on LIST, one name per notification,
                                    then "#end")
              status                send the status now
@@ -20,14 +25,15 @@ scans for the service, connects and talks over three characteristics:
            Turbofan, Warp bubble)
   STATUS   read + notify, JSON, about once a second:
              {"v": voice, "vol": volume, "kmh": speed, "info": engine line,
-              "car": data fresh?, "fx": .., "ss": .., "vg": .., "cq": .., "ih": ..,
+              "car": data fresh?, "fx": .., "vg": .., "cq": .., "ih": ..,
               "msg": last problem, e.g. a voice that failed to load ("" when all is well),
-              with --native-sound also "nat": {"gears": gearbox on, "g": gear, "rpm", "kmh",
+              with --native-sound also "nat": {"eq": [bass, mids, treble], "gears": gearbox on, "g": gear, "rpm", "kmh",
               "lim": limiter, "td": test drive stage or "", "ur": underruns, "cpu": %,
-              "live": car data, "cs": settled for a steady cruise} -- "nat" is {"gears"} alone
+              "live": car data, "cs": settled for a steady cruise} -- only the settings
               until the player reports; the
               sounds are on LIST ("voices"))
   LIST     notify: the voice list, as above
+  OBD      notify: replies to "obd", JSON cut into pieces, each "<id> <piece> <pieces> <text>"
   TELEMETRY  notify, as soon as each new reading arrives from the car (~25-30 a second;
            at least 25 a second even without one), 10 bytes little-endian -- the car's data,
            raw (not smoothed: the app smooths it itself, so it isn't delayed twice), for apps
@@ -48,10 +54,15 @@ the new voice first, which can take a few seconds the first time).
 from __future__ import annotations
 
 import asyncio
+import collections
+import glob
 import time
 import json
+import math
 import os
+import signal
 import struct
+import subprocess
 import threading
 
 SERVICE = "7a6b0001-3c1e-4b7a-9d55-2f1c0e5b8a01"
@@ -60,16 +71,47 @@ STATUS = "7a6b0003-3c1e-4b7a-9d55-2f1c0e5b8a01"
 LIST = "7a6b0004-3c1e-4b7a-9d55-2f1c0e5b8a01"
 TELEMETRY = "7a6b0005-3c1e-4b7a-9d55-2f1c0e5b8a01"
 LOG = "7a6b0006-3c1e-4b7a-9d55-2f1c0e5b8a01"        # notify: the engine's log, a line at a time
+OBD = "7a6b0007-3c1e-4b7a-9d55-2f1c0e5b8a01"        # notify: replies to "obd" (last, so the others keep their handles)
+OBD_PIECE = 160              # characters of reply per notification (fits any MTU the app negotiates)
+OBD_PER_TICK = 2
 # with the separate Bluetooth service (ble_service.py): the engine and it talk over these
-BLE_SOCKET = "/tmp/vcs-ble.sock"      # to the Bluetooth service: b"T"+packet, b"S"+status, b"V"+voices
+BLE_SOCKET = "/tmp/vcs-ble.sock"      # to the Bluetooth service: b"T"+packet, b"S"+status, b"V"+voices, b"O"+obd reply
+REMOTE_SOCKETS = "/tmp/vcs-remote-"   # + pid + ".sock": desktop remotes over SSH, sent the same (remote_relay.py)
 MAIN_SOCKET = "/tmp/vcs-main.sock"    # to the engine: the phone's commands, as text
 TELEMETRY_HZ = 25
 TELEMETRY_POLL_SEC = 0.004   # how often to look for a new reading to send
 NAME = "VirtualCarSound"
 
 MIX_KEYS = ("mix_load", "mix_pedal", "mix_cabin", "mix_cruise", "mix_regen", "mix_level", "mix_detail")
-BOOL_KEYS = {"realism", "effects", "small_speaker", "virtual_gears", "cruise_quiet"}
+EQ_KEYS = ("eq_bass", "eq_mid", "eq_treble")
+EQ_MAX_DB = 12.0
+BOOL_KEYS = {"realism", "effects", "virtual_gears", "cruise_quiet"}
 FLOAT_KEYS = {"idle_hum", "volume", *MIX_KEYS}
+
+
+ENGINE_UNIT = "virtual-car-sound"
+POWER = ("restart", "reboot")
+NOTICE_SEC = 10.0                    # how long a problem with one of those shows in the app
+
+
+def power(what: str) -> str:
+    """Restart the engine's service or reboot this Pi; "" or, in words, why it didn't work."""
+    try:
+        if what == "restart":
+            # it runs as this user and systemd starts it again whenever it ends: no root needed
+            shown = subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", ENGINE_UNIT],
+                                   capture_output=True, text=True, timeout=5).stdout.strip()
+            if not shown.isdigit() or int(shown) <= 1:
+                return "The engine isn't running, so there's nothing to restart. Rebooting the Pi starts it."
+            os.kill(int(shown), signal.SIGTERM)
+            return ""
+        # sudo: the one command install_service.sh allows; without it, polkit may still say yes
+        for cmd in (["sudo", "-n", "systemctl", "reboot"], ["systemctl", "--no-ask-password", "reboot"]):
+            if subprocess.run(cmd, capture_output=True, timeout=10).returncode == 0:
+                return ""
+        return "The Pi isn't set up to allow a reboot: run  sudo ./install_service.sh  on it once."
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return f"Couldn't {what}: {e}"
 
 
 class ControlServer:
@@ -81,6 +123,7 @@ class ControlServer:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.server = None
         self._stop = threading.Event()
+        self._obd_out: collections.deque[bytes] = collections.deque()    # pieces of replies, to notify
 
     # --- thread / loop -------------------------------------------------------------
     def start(self):
@@ -133,6 +176,8 @@ class ControlServer:
             SERVICE, TELEMETRY, C.read | C.notify, bytearray(self._telemetry()), P.readable)
         await self.server.add_new_characteristic(
             SERVICE, LOG, C.read | C.notify, bytearray(b""), P.readable)
+        await self.server.add_new_characteristic(
+            SERVICE, OBD, C.read | C.notify, bytearray(b""), P.readable)
         await self.server.start()
         self.log(f"bluetooth control: advertising as {NAME!r}")
         quiet, n = 0, 0
@@ -168,6 +213,25 @@ class ControlServer:
             self._seen_stamp = stamp
             self._last_sent = now
             self._notify(TELEMETRY, self._telemetry())
+        for _ in range(OBD_PER_TICK):
+            if not self._obd_out:
+                break
+            self._notify(OBD, self._obd_out.popleft())
+
+    # --- the car, for debugging -------------------------------------------------------
+    def _obd(self, arg: str):
+        """"<id> <hdr> <hex>": one query, answered on OBD when its turn comes."""
+        ident, _, rest = arg.partition(" ")
+
+        def reply(result: dict):              # (called on the reader's thread)
+            text = json.dumps(result, separators=(",", ":"))
+            pieces = [text[i:i + OBD_PIECE] for i in range(0, len(text), OBD_PIECE)]
+            self._obd_out.extend(f"{ident} {i} {len(pieces)} {p}".encode("ascii") for i, p in enumerate(pieces))
+
+        import obd_debug
+        hdr, _, cmd = rest.partition(" ")
+        link = getattr(self.engine, "link", None)
+        obd_debug.ask(getattr(link, "reader", None), hdr, cmd, reply)
 
     # --- GATT callbacks (called on the loop's thread) -------------------------------
     def _on_read(self, characteristic, **_):
@@ -186,11 +250,29 @@ class ControlServer:
 
     def _command(self, text: str):
         """A command from the phone: applied here, in the engine's process."""
+        if text in POWER:
+            return self._power(text)
         self.apply(text)
+        if text.startswith("obd "):
+            return
         if text == "voices":
             self.loop.create_task(self._send_list())
         else:
             self._notify(STATUS, self._status())
+
+    notice, notice_until = "", 0.0
+
+    def _power(self, what: str):
+        def work():
+            self.log(f"remote: {what}")
+            problem = power(what)
+            if problem:
+                self.log(problem)
+                self.notice, self.notice_until = problem, time.monotonic() + NOTICE_SEC
+        threading.Thread(target=work, name=what, daemon=True).start()
+
+    def _notice(self) -> str:
+        return self.notice if time.monotonic() < self.notice_until else ""
 
     def apply(self, text: str):
         """Applies a command to the engine's settings, noting any problem for the app."""
@@ -231,6 +313,9 @@ class ControlServer:
         cmd, arg = parts[0].lower(), (parts[1] if len(parts) > 1 else "")
         if cmd in ("voices", "status"):
             return None
+        if cmd == "obd":
+            self._obd(arg)
+            return None
         if cmd == "testdrive":                   # the native player's scripted drive (start / stop)
             native = getattr(self.engine, "native", None)
             if native is None:
@@ -262,6 +347,11 @@ class ControlServer:
             key, _, val = arg.partition(" ")
             if key in BOOL_KEYS:
                 setattr(s, key, val.strip() in ("1", "true", "on"))
+            elif key in EQ_KEYS:
+                db = float(val)
+                if not math.isfinite(db):
+                    return f"{key}: not a number of dB"
+                setattr(s, key, max(-EQ_MAX_DB, min(EQ_MAX_DB, db)))
             elif key in FLOAT_KEYS:
                 setattr(s, key, max(0.0, min(1.0, float(val))))
             else:
@@ -307,11 +397,11 @@ class ControlServer:
         info = (e.info or "").strip()
         native = getattr(e, "native", None)
         st = {"v": s.native_sound if native is not None else s.voice, "vol": round(s.volume, 2), "kmh": round(e.speed, 1),
-              "info": info[:60], "car": bool(e.fresh), "fx": s.effects, "ss": s.small_speaker,
+              "info": info[:60], "car": bool(e.fresh), "fx": s.effects,
               "vg": s.virtual_gears, "cq": s.cruise_quiet, "ih": round(s.idle_hum, 2),
-              "msg": (getattr(e, "message", "") or "")[:120]}
+              "msg": (self._notice() or getattr(e, "message", "") or "")[:100]}
         if native is not None:
-            nat = {"gears": bool(s.native_gears), "real": s.realism,
+            nat = {"eq": [round(getattr(s, k), 1) for k in EQ_KEYS], "gears": bool(s.native_gears), "real": s.realism,
                    "mix": [round(100 * getattr(s, k)) for k in MIX_KEYS]}
             p = native.status()
             if p:
@@ -326,6 +416,8 @@ class ControlBridge(ControlServer):
     instead of a GATT server here. So the phone stays connected while the engine restarts,
     updates or is stuck -- and can read its log."""
 
+    _remotes: list[str] = []
+    _looked = 0.0
     VOICES_EVERY_SEC = 5.0               # so a restarted Bluetooth service soon has the list
 
     def start(self):
@@ -338,6 +430,7 @@ class ControlBridge(ControlServer):
         self._in.bind(MAIN_SOCKET)
         self._in.setblocking(False)
         self._out = _socket.socket(_socket.AF_UNIX, _socket.SOCK_DGRAM)
+        self._out.setblocking(False)
         threading.Thread(target=self._bridge, name="ble-bridge", daemon=True).start()
         self.log("bluetooth: through the separate Bluetooth service")
 
@@ -349,12 +442,29 @@ class ControlBridge(ControlServer):
             self._out.sendto(kind + data, BLE_SOCKET)
         except OSError:
             pass                          # the Bluetooth service isn't up (yet): the next one gets through
+        now = time.monotonic()
+        if now - self._looked >= 1.0:
+            self._looked = now
+            self._remotes = glob.glob(REMOTE_SOCKETS + "*.sock")
+        for path in list(self._remotes):
+            try:
+                self._out.sendto(kind + data, path)
+            except BlockingIOError:
+                pass                      # a slow remote misses this one: never waited for
+            except OSError:               # it's gone without tidying up
+                self._remotes.remove(path)
+                try:
+                    os.unlink(path)
+                except OSError:
+                    pass
 
     def _notify(self, uuid, data: bytes):
         if uuid == TELEMETRY:
             self._send(b"T", data)
         elif uuid == STATUS:
             self._send(b"S", data)
+        elif uuid == OBD:
+            self._send(b"O", data)
 
     def _bridge(self):
         import time as _time
@@ -372,6 +482,8 @@ class ControlBridge(ControlServer):
                     continue
                 if text != "voices":
                     self.apply(text)
+                if text.startswith("obd "):
+                    continue
                 self._send(b"V", json.dumps(self.voices).encode("utf-8"))
                 self._send(b"S", self._status())
             self._pump(now)

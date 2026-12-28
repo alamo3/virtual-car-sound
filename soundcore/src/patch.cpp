@@ -785,7 +785,7 @@ struct SweepN : Node {
 
 struct LoopsN : Node {
     explicit LoopsN(int32_t seed) : rnd(seed) {}
-    enum Mode { GRAINS, ORDERS, TAPE } mode = GRAINS;
+    enum Mode { GRAINS, ORDERS, TAPE, WAVETABLE } mode = GRAINS;
     Param rpm, pitch, gain, formant, scatter, life, steady, half, follow, blend;
     // the ratio of the revs wanted to a recording's, as far as it follows them (follow 1: all the way)
     static double ratio(float r, double rec, float follow) { return std::pow(std::max(1e-3, (double)r / rec), (double)follow); }
@@ -807,9 +807,41 @@ struct LoopsN : Node {
         float wobP = 0, wobL = 0, tgtP = 0, tgtL = 0, wobT = 0;   // life: pitch / level wander
         // orders: per-order working state
         std::vector<float> cr, ci, dcr, dci, zr, zi, wr, wi, og, og0;   // og: each order's gain (og0: last block's)
+        CycleTable table;
         bool ogInit = false;
     };
     std::vector<Loop> loops;
+    Param bite, mids, highs;
+    float lastCycle = 0, nextCycle = 0, bass = 0, mid = 0;
+
+    void renderTables(int n) {
+        const float low = 1 - std::exp(-2 * kPi * 170 / sr);
+        const float high = 1 - std::exp(-2 * kPi * 1150 / sr);
+        for (int i = 0; i < n; ++i) {
+            float t = (float)(i + 1) / n;
+            float step = std::max(0.f, rpm.at(i,n) * pitch.at(i,n)) / (120.f * sr);
+            float u = (float)phase;
+            float drift = lastCycle + (nextCycle - lastCycle) * u*u*(3-2*u);
+            float variation = .55f * clamp01(life.at(i,n)) * drift;
+            float x = 0;
+            for (const auto& L : loops) {
+                float w = L.w0 + (L.w1 - L.w0) * t;
+                if (w > 0) x += w * L.gain * L.table.read(phase, step, variation);
+            }
+            // Split after interpolation so the crossover frequencies stay fixed in Hz.
+            bass += low * (x - bass);
+            mid += high * (x - mid);
+            float edge = clampf(bite.at(i,n), 0.f, 2.f) - 1;
+            out[i] = (bass + (1 + .45f * edge) * std::max(0.f, mids.at(i,n)) * (mid - bass)
+                           + (1 + edge) * std::max(0.f, highs.at(i,n)) * (x - mid)) * gain.at(i,n);
+            phase += step;
+            if (phase >= 1) {
+                phase -= std::floor(phase);
+                lastCycle = nextCycle;
+                nextCycle = rnd.white();
+            }
+        }
+    }
 
     static float cubic(const std::vector<float>& d, double pos) {
         const size_t n = d.size();
@@ -834,6 +866,11 @@ struct LoopsN : Node {
             // plays alone longer -- two takes at one pitch partly cancel each other's harmonics)
             const float bw = clampf(blend.cur, 0.02f, 1.f);
             u = clampf((u - 0.5f) / bw + 0.5f, 0.f, 1.f);
+            if (mode == WAVETABLE) {
+                loops[i].w1 = 1 - u;
+                loops[i+1].w1 = u;
+                break;
+            }
             loops[i].w1 = std::cos(u * kPi * 0.5f);
             loops[i + 1].w1 = std::sin(u * kPi * 0.5f);
         }
@@ -850,6 +887,7 @@ struct LoopsN : Node {
     void process(int n) override {
         std::fill(out.begin(), out.begin() + n, 0.f);
         weights();
+        if (mode == WAVETABLE) return renderTables(n);
         const bool silent = gain.prev == 0.f && gain.cur == 0.f;
         // life: one wander for all the recordings (each its own would drift two neighbours apart in
         // pitch while they're crossfaded: a beat)
@@ -1331,7 +1369,7 @@ std::unique_ptr<Node> makeNode(const std::string& type, Builder& b, int sr, cons
         node = std::move(n);
     } else if (type == "loops") {
         auto n = std::make_unique<LoopsN>((int32_t)b.number("seed", seedOf(id)));
-        n->mode = (LoopsN::Mode)b.choice("mode", {"grains", "orders", "tape"});
+        n->mode = (LoopsN::Mode)b.choice("mode", {"grains", "orders", "tape", "wavetable"});
         int cyl = (int)clampf((float)b.number("cylinders", 2), 1, 16);
         n->grainLen = clampf((float)b.number("grain", 2), 1, 8);
         int maxOrders = (int)clampf((float)b.number("orders", 512), 8, 2048);
@@ -1342,6 +1380,8 @@ std::unique_ptr<Node> makeNode(const std::string& type, Builder& b, int sr, cons
         LoopOptions opt;
         opt.cylinders = cyl;
         opt.maxOrders = n->mode == LoopsN::ORDERS ? maxOrders : 0;
+        P(*n, n->bite, "bite", 1); P(*n, n->mids, "mids", 1); P(*n, n->highs, "highs", 1);
+        if (n->mode == LoopsN::WAVETABLE) opt.maxOrders = std::min(maxOrders, CycleTable::orders);
         opt.findRevs = n->mode != LoopsN::TAPE;
         n->sync = b.flag("sync", false);
         if (n->sync && n->mode != LoopsN::TAPE) b.fail("sync: only for mode tape");
@@ -1381,6 +1421,7 @@ std::unique_ptr<Node> makeNode(const std::string& type, Builder& b, int sr, cons
             auto a = found[i];
             LoopsN::Loop L;
             L.a = a;
+            if (n->mode == LoopsN::WAVETABLE) L.table.build(*a);
             L.gain = gains[i];
             L.lrpm = std::log(a->rpm);
             L.ncyc = std::max(1.0, std::round(a->rpm * ((double)a->data.size() / a->rate) / 120.0));
@@ -2039,13 +2080,16 @@ const std::vector<PatchType>& patchNodeTypes() {
             {F::EXPR, "gain", 1, nullptr, ""}}},
         {"loops", "recordings of the engine at several revs, crossfaded by the revs: as grains, resynthesised as oscillators, or like tape", {}, true, {
             {F::LOOPS, "loops", 0, nullptr, "the recordings and the revs each was made at (the measured revs are used)"},
-            {F::CHOICE, "mode", 0, "grains|orders|tape", "grains: firing-synced grains (resonances stay); orders: each engine cycle resynthesised as oscillators; tape: sped up / slowed down"},
+            {F::CHOICE, "mode", 0, "grains|orders|tape|wavetable", "grains: firing-synced grains (resonances stay); orders: each engine cycle resynthesised as oscillators; tape: sped up / slowed down; wavetable: phase-aligned cycle spectra"},
+            {F::EXPR, "bite", 1, nullptr, "wavetable: mid and upper harmonics, 0..2 (1 neutral)"},
+            {F::EXPR, "mids", 1, nullptr, "wavetable: level of 170 Hz to 1.15 kHz"},
+            {F::EXPR, "highs", 1, nullptr, "wavetable: level above 1.15 kHz"},
             {F::EXPR, "rpm", 0, "rpm", "the revs to play at (default: the engine's)"},
             {F::EXPR, "pitch", 1, nullptr, "multiplies the revs"},
             {F::EXPR, "gain", 1, nullptr, ""},
             {F::EXPR, "formant", 0.6f, nullptr, "1: the recording's resonances stay where they are; 0: they move with the pitch, like tape (grains, orders)"},
             {F::EXPR, "scatter", 2, nullptr, "grains: how far (in firings) each grain is taken from the read position, at random"},
-            {F::EXPR, "life", 1, nullptr, "slow wander of pitch (0.3 %) and level (10 %)"},
+            {F::EXPR, "life", 1, nullptr, "wavetable: cycle variation (0..1); other modes: slow pitch and level wander"},
             {F::FLAG, "sync", 0, nullptr, "tape: each recording is a whole number of engine cycles (its rpm exact) and already loops; all are played off one cycle count, so two crossfading stay in step, cycle for cycle, and with a sweep node on the same revs (a game's loop set)"},
             {F::FLAG, "exact", 0, nullptr, "the loops' rpm labels are exact (a game's loop set): their revs are looked for within 1.5 % of the label, not 10 % (an engine with many cylinders repeats at several nearby lengths, and the wrong one can win)"},
             {F::EXPR, "blend", 1, nullptr, "how much of the gap between two recordings they're crossfaded over, about its middle: 1 all of it; 0.3 each plays alone longer (two takes heard together partly cancel: hollow)"},

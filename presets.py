@@ -23,7 +23,7 @@ from pathlib import Path
 import voices
 
 PRESET_DIR = Path(__file__).parent / "presets"
-FIXED = {"small", "master"}          # owned by the output stage and the effects ducking
+FIXED = {"master"}          # owned by the output stage and the effects ducking
 SKIP_ATTRS = {"name", "kind"}
 _GROUP = re.compile(r"^(.*?[a-z_])(\d+)$")
 

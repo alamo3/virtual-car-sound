@@ -54,20 +54,6 @@ def _ev_gain(st: State, level: float, idle_level: float = 0.5) -> float:
 
 
 # --- Output stage shared by every voice -------------------------------------------------
-# Small speakers (laptops, a 2-3" driver) can't move air below ~120 Hz, so a low voice
-# loses its body and much of its loudness. Small-speaker mode (a) high-passes what the
-# speaker can't play anyway, so it stops wasting power and distorting on it, and
-# (b) regenerates the bass as its own 2nd/4th harmonics ("virtual bass"): the ear hears the
-# missing fundamental from its overtones, so the note still sounds as deep as it is.
-# Full-wave rectification makes those harmonics in proportion to the bass level.
-from car_data import SMALL_SPEAKER
-# Tuned to the measured USB speaker (analysis/speaker/, hearing.py): -12 dB at 100 Hz,
-# -6.5 dB at 125 Hz, full level from ~160 Hz, and its own +6 dB resonance at 200 Hz.
-SMALL_HP_HZ = 120.0          # below this the small-speaker path is cut
-VBASS_FROM_HZ = 150.0        # bass below this is turned into harmonics
-VBASS_LEVEL = 1.6
-SPEAKER_BUMP_HZ, SPEAKER_BUMP_DB = 200.0, -4.0    # cancels the speaker's resonance
-
 # Loudness trims in dB, from A-weighted measurements of each voice through the same drive
 # (see demos/). They make switching voices keep the same perceived level.
 TRIM_DB: dict[str, float] = {
@@ -112,18 +98,10 @@ TRIM_DB: dict[str, float] = {
 }
 
 
-def output_stage(node, small_ctrl, master=None):
-    sm = Smooth(small_ctrl, 0.9995)
-    low = SVFilter(node, "low_pass", cutoff=VBASS_FROM_HZ, resonance=0.0)
-    vbass = SVFilter(SVFilter(Abs(low), "high_pass", cutoff=SMALL_HP_HZ, resonance=0.0),
-                     "low_pass", cutoff=800.0, resonance=0.0) * VBASS_LEVEL
-    small = SVFilter(node, "high_pass", cutoff=SMALL_HP_HZ, resonance=0.0) + vbass
-    small = BiquadFilter(small, "peak", cutoff=SPEAKER_BUMP_HZ, resonance=1.4 * 3.1623,
-                         peak_gain=SPEAKER_BUMP_DB)
-    mixed = node * (1.0 - sm) + small * sm
+def output_stage(node, master=None):
     if master is not None:
-        mixed = mixed * Smooth(master, 0.998)   # ducking for effects (~10 ms glide)
-    return Tanh(mixed)       # soft limiter: transparent at normal levels, never clips
+        node = node * Smooth(master, 0.998)     # ducking for effects (~10 ms glide)
+    return Tanh(node)        # soft limiter: transparent at normal levels, never clips
 
 
 class Voice:
@@ -134,16 +112,12 @@ class Voice:
         out, self.targets = self.build()
         # presets (see presets.py) keep the loudness trim of the voice they are based on
         trim = 10.0 ** (TRIM_DB.get(getattr(self, "trim_name", None) or self.name, 0.0) / 20.0)
-        self.targets["small"] = Constant(1.0 if SMALL_SPEAKER else 0.0)
         self.targets["master"] = Constant(1.0)
-        self.output = output_stage(out * trim, self.targets["small"], self.targets["master"])
+        self.output = output_stage(out * trim, self.targets["master"])
 
     def set_master(self, level: float):
         """Duck the voice (0..1) under effects such as reverse or a virtual-gear shift."""
         self.targets["master"].set_value(level)
-
-    def set_small_speaker(self, on: bool):
-        self.targets["small"].set_value(1.0 if on else 0.0)
 
     def build(self):
         raise NotImplementedError

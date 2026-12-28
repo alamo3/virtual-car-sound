@@ -17,7 +17,6 @@ from pathlib import Path
 
 from drive_events import DriveEvents
 
-SMALL_SPEAKER = False        # default for --small-speaker (voices.py reads it from here)
 MAX_PEDAL = 1.0
 TICK_ERRORS_RESTART = 500        # ~10 s: give up and let systemd restart the program
 REGEN_FADE = 0.35            # pedal travel over which regen fades out
@@ -259,7 +258,6 @@ class _LinkReader:
 class Settings:
     """What a user can change while it runs (GUI today, a phone app later)."""
     voice: str = DEFAULT_VOICE
-    small_speaker: bool = SMALL_SPEAKER
     effects: bool = True
     cruise_quiet: bool = True
     virtual_gears: bool = True
@@ -277,14 +275,19 @@ class Settings:
     mix_regen: float = 0.85
     mix_level: float = 1.0
     mix_detail: float = 0.45
+    # the native engine's bass / mids / treble, dB (-12..12)
+    eq_bass: float = 0.0
+    eq_mid: float = 0.0
+    eq_treble: float = 0.0
 
 
 # Settings the phone changes are saved here and restored at the next start, so the car
 # comes up the way it was left. Only the fields below are stored.
 SETTINGS_FILE = Path.home() / ".config" / "virtual-car-sound" / "settings.json"
-SAVED_FIELDS = ("voice", "volume", "effects", "small_speaker", "virtual_gears", "cruise_quiet",
+SAVED_FIELDS = ("voice", "volume", "effects", "virtual_gears", "cruise_quiet",
                 "idle_hum", "native_sound", "native_gears", "realism", "mix_load", "mix_pedal",
-                "mix_cabin", "mix_cruise", "mix_regen", "mix_level", "mix_detail")
+                "mix_cabin", "mix_cruise", "mix_regen", "mix_level", "mix_detail",
+                "eq_bass", "eq_mid", "eq_treble")
 
 
 def sd_notify(message: str):
@@ -587,10 +590,8 @@ def build_parser():
                     help="starting voice; a unique part of the name is enough, e.g. 'v8' "
                          "(see --list-voices)")
     ap.add_argument("--list-voices", action="store_true", help="print the voices and exit")
-    ap.add_argument("--small-speaker", action=argparse.BooleanOptionalAction,
-                    default=SMALL_SPEAKER,
-                    help="voice for small speakers: cut the unplayable bass and rebuild it "
-                         "as harmonics (on by default; --no-small-speaker for headphones)")
+    # removed; still taken (and ignored) so an old VCS_ARGS doesn't stop the service starting
+    ap.add_argument("--small-speaker", "--no-small-speaker", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--effects", action=argparse.BooleanOptionalAction, default=True,
                     help="drive effects: launch, regen shimmer, reverse tone, power-on chime")
     ap.add_argument("--idle-hum", type=float, default=0.0, metavar="LEVEL",
@@ -653,8 +654,7 @@ def make_link(args):
 
 
 def make_settings(args, voice):
-    return Settings(voice=voice, small_speaker=args.small_speaker,
-                    effects=args.effects, cruise_quiet=args.cruise_quiet,
+    return Settings(voice=voice, effects=args.effects, cruise_quiet=args.cruise_quiet,
                     idle_hum=max(0.0, min(1.0, args.idle_hum)),
                     virtual_gears=args.virtual_gears)
 

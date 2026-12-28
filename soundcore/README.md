@@ -11,6 +11,7 @@ checked against it (within 0.2 dB(A) over the standard test drive); the Kotlin c
 | `src/v8.cpp` `hypercar.cpp` `jet.cpp` `warp.cpp` | the four voices (the V8 is Open Blue's piston V8, which replaced the Flat-6) |
 | `src/tires.*` | the tires in hard corners: scrub, then a squeal, from the cornering force (speed x yaw rate) at speed |
 | `src/effects.*` | chime, launches, gear engagement, reverse (WAVs from `effects/`) |
+| `src/eq.h` | bass, mids and treble (-12 to +12 dB), before the limiter: `eq 3 0 -2` over the socket, `--eq 3,0,-2` on `sc_render`, sliders in `remote.py` |
 | `src/patch.*` `src/json.h` | patches: voices as data (a JSON graph), compiled once and rendered with no allocation -- see `patches/README.md` |
 | `src/loopset.*` | engine recordings measured for the `loops` node: their true revs, and each engine cycle's orders (for resynthesis) |
 | `patches/` | the patches (every one is played through by `sc_tests`) |
@@ -120,6 +121,9 @@ Existing service installations that use `VCS_ARGS` with `--native-sound` or
 checks after 15 seconds and retries every minute when offline. The Python audio
 service retains its pre-start check.
 
+The installer and the background updater build only `sc_player`. To check every sound's level
+and speed on the Pi itself, run `./install_service.sh test` (slow, and not needed for playback).
+
 Run `./install_service.sh boot` on the Pi to see Linux boot timing, service
 dependencies and journal times since boot. Compare the service start, car link,
 ALSA device opening and first live player report. The last is sampled every
@@ -160,3 +164,16 @@ directory is the one to edit; `./sync_to_app.sh [path/to/open-blue-android]` cop
 Player socket (`/tmp/vcs-sound.sock`, UNIX datagrams): the 10-byte car-data packet of
 `ble_control.py`, or a text command: `sound v8|hypercar|turbofan|warp` (`flat6` still means the V8), `patch <file.json>`, `knob <name> <value>`, `volume 0..1`,
 `gearshifts 0|1`, `testdrive start|stop`, `rev 0..1|off`, `cue update|build|ready|problem`.
+
+## The desktop remote
+
+`remote.py` (project root) controls the Pi from a computer: the sound, volume, bass / mids / treble,
+drive realism, test drive and revving, plus the engine's log. It can also restart the engine or reboot
+the Pi (for rebooting, run `sudo ./install_service.sh` on the Pi once). `python remote.py --ssh omar@PI` connects
+over Wi-Fi through SSH (`remote_relay.py` on the Pi; no extra port is opened), `--bluetooth` as the phone
+does. It remembers the last one used.
+
+Its **Car debug** tab sends requests through the OBD adapter on the Pi, between the engine's own reads, or
+through one plugged into the computer. Scan a module's ids, watch the ones that answer, record a drive
+and let `discover.py analyze` find the bytes that follow the speed or pedal. Only reading services are
+sent, and never to the brakes, airbags, steering or driver assistance (`obd_debug.py`).

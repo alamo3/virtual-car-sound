@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import glob
 import os
+import queue
 import statistics
 import sys
 import threading
@@ -618,8 +619,8 @@ def pedal_d_percent(raw: int) -> float:
 MOTOR_SKEW = -1  # this car's E001 block sits one byte earlier than OBDb's 2024 capture
 
 
-def did_reply_complete(buf: bytes) -> bool:
-    """True once a Mode 22 reply is complete, so the adapter's timeout wait can be cut.
+def did_reply_complete(buf: bytes, positive: bytes = b"62") -> bool:
+    """True once a Mode 22 reply (or another service's, starting `positive`) is complete, so the adapter's timeout wait can be cut.
 
     Single frame: one line starting '62' (or a final '7F' negative response).
     Multi frame: '022' (total length, hex) then '0:...', '1:...' segments, complete once
@@ -632,7 +633,7 @@ def did_reply_complete(buf: bytes) -> bool:
         return False
     first = lines[0]
     if len(first) != 3:
-        return first.startswith((b"62", b"7F"))
+        return first.startswith((positive, b"7F"))
     try:
         declared = int(first, 16)
     except ValueError:
@@ -903,10 +904,34 @@ class IoniqReader(threading.Thread):
         self.last_error = ""
         self._cycle = 0
         self._stop = threading.Event()
+        self._asks: queue.Queue = queue.Queue(maxsize=32)
 
     @property
     def fresh(self) -> bool:
         return (time.monotonic() - self.updated_at) < self.stale_after
+
+    def ask(self, fn) -> bool:
+        """Have fn(elm) called on this thread, between two of its own reads (the adapter takes one
+        request at a time); fn(None) if the reader stops first. False: too many waiting already."""
+        if self._stop.is_set():
+            return False
+        try:
+            self._asks.put_nowait(fn)
+            return True
+        except queue.Full:
+            return False
+
+    def _answer_one(self, elm):
+        """One waiting ask, so the pedal is read between any two."""
+        try:
+            fn = self._asks.get_nowait()
+        except queue.Empty:
+            return False
+        try:
+            fn(elm)
+        except Exception as e:              # a debug query is never the sound's problem
+            self.last_error = str(e)
+        return True
 
     def poll_once(self):
         got = self.elm.read_vcu_fast()
@@ -954,10 +979,13 @@ class IoniqReader(threading.Thread):
                 self.errors += 1
                 self.last_error = str(e)
                 time.sleep(0.1)
+            self._answer_one(self.elm)
             count += 1
             el = time.perf_counter() - t0
             if el >= 1.0:
                 self.rate_hz, count, t0 = count / el, 0, time.perf_counter()
+        while self._answer_one(None):       # stopping: nobody is left waiting
+            pass
 
     def stop(self):
         self._stop.set()

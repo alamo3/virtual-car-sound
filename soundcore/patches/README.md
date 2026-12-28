@@ -15,6 +15,8 @@ player, Open Blue, `sc_render`), and the studio edits these same files.
 | `inline5.json` | an inline-5: uneven firing pulses through pipe modes, rasp, intake roar, shift bark, lift-off crackle. Knobs: `rasp`, `pops`, and macros left as tuned at 0.5: `depth`, `brightness`, `roughness`, `induction` |
 | `jetsons.json` | the Jetsons' flying car from the recording itself (`sounds/jetsons/hum.wav`, cut from `jetson.mp3`), played like tape: tone, flutter and whistle all rise with speed, and the pedal swoops it up. Heard only while speeding up or slowing down: silent stopped and cruising. Knobs `pitch`, `climb` (how far speed takes it), `swoop` (the pedal's lift), `cutoff` (a lowpass, 3 kHz), `space`. Personal use only |
 | `ev_loops.json` | a futuristic EV from ElevenLabs loops (`sounds/elevenlabs/`): layers crossfaded by speed, cleaned of the hiss between their tones |
+| `ember.json` | Synthesized four-cylinder with no recording dependencies. `presence` adjusts upper-mid firing detail, `growl` controls intake resonance under load and `texture` adjusts timing, firing strength and overrun burble. |
+| `ioniq5n_wavetable.json` | IONIQ 5 N cycle tables from the same local mod recordings as the loops patch. The mids and highs open up with the pedal; `attack` adds a brief kick as it goes down, and `texture` varies successive cycles. |
 | `ioniq5n_loops.json` | recorded: the IONIQ 5 N mod's loops (needs `sounds/extracted/`: skipped by the tests without it); knob `synth` turns it from grains to resynthesis |
 | `agera_game.json` | a game's engine sets (Forza-style EngineSynth archives), put together from the game's own settings by `tools/import_loop_set.py --car`: Acc recordings on the throttle and Dec off it, loops at steady revs and the rev sweep while they move, each layer at the level and curves its set gives (needs `sounds/extracted/fh6_game/`) |
 | `etron_game.json` | the same importer on an electric car's sets (Audi e-tron): motor loops played by the speed (67 motor rpm per km/h, times each set's factor), the pedestrian tone under about 45 km/h (15 dB down, as the game's sound bank has it in the chase view), the cabin's left and right sets panned hard to their sides (needs `sounds/extracted/fh6_game/`) |
@@ -141,7 +143,7 @@ allowed: feedback goes through a `delay`'s own `feedback`.
 | `burst` | `in` (firings) | `gain`, `decay` (s), `attack` (s), `noise` (0 click .. 1 burst) | `seed`. Each firing in becomes a sound, as loud as the firing |
 | `pulses` | | all of the above in one block (older patches): `freq` (firings/s), `gain`, `decay` (s), `attack` (s; each pulse starts at its true time between samples), `jitter` (timing), `ampJitter`, `noise` (0 click .. 1 burst), `skip` (chance a firing misses), `boost` (chance a firing bangs: overrun pops), `boostGain` (how much louder), `boostDecay` (a bang's own, sharper fall) | `pattern`: the firings' levels in turn; `seed` |
 | `sample` | | `rate`, `gain` | `file` (16-bit WAV, relative to the patch), `loop`, `on` (events restart it) |
-| `loops` | | `rpm` (default: the engine's), `pitch`, `follow`, `gain`, `formant`, `scatter`, `life`, `steady`, `half` | `loops`: the recordings, `mode`: grains, orders, tape; `clean`, `cylinders`, `grain`, `orders`, `seed` -- see below |
+| `loops` | | `rpm` (default: the engine's), `pitch`, `follow`, `gain`, `formant`, `scatter`, `life`, `steady`, `half`, `bite` | `loops`: the recordings, `mode`: grains, orders, tape, wavetable; `clean`, `cylinders`, `grain`, `orders`, `seed` -- see below |
 | `filter` | `in` | `freq`, `q`, `gain` (dB, for peak / shelves) | `mode`: lowpass, highpass, bandpass, peak, lowshelf, highshelf; `stages` (1..4) |
 | `resonator` | `in` | `freq`, `decay` (s), `gain` | `ratios`, `levels`: a bank of modes at freq × ratio |
 | `shaper` | `in` | `drive`, `bias` (asym), `mix`, `gain` | `mode`: tanh, fold, asym, hard; `dcblock` (default true: the input's DC comes off first) |
@@ -175,11 +177,21 @@ the true revs are found from the recording's own rhythm near it (names are round
 | --- | --- | --- |
 | `grains` | a grain a firing long (Hann, `grain` firings, overlapping), started at every firing at the revs wanted, taken from where a read position moving at normal speed has got to (± `scatter` firings at random), snapped to the recording's firings | cheap |
 | `orders` | the recording resynthesised: every engine cycle (two turns) is followed one after another, and each one's Fourier series measured -- up to `orders` oscillators at the orders of the cycle rate (half orders included). Played back cycle after cycle, each oscillator gliding from one cycle's level and phase to the next | ~4x grains |
+| `wavetable` | phase-aligned cycles built from each recording’s harmonic levels, blended by RPM | cheap |
 | `tape` | sped up and slowed down | cheapest |
+
+In `wavetable` mode each recording supplies one RPM anchor. The loader measures the RMS
+amplitude and variation of up to 224 harmonics and builds 2,048-point tables at three
+bandwidths. Playback advances one cycle per two crank revolutions, even at zero gain.
+Use the same `rpm` and `pitch` for pull and coast nodes to keep them aligned. The
+`life` control (0 to 1) scales cycle variation. `mids` and `highs` are the levels of 170 Hz to
+1.15 kHz and of everything above (1 neutral): drive them from the pedal. Set `bite` from 0 to 2
+to adjust both together, with 1 neutral. The crossover frequencies stay at 170 and 1,150 Hz.
+This mode always follows the full pitch change and ignores `follow` and `formant`.
 
 `rpm` needn't be revs: anything the recordings were made at. An EV's layers made for road speeds
 go `"rpm": "kmh"` (or a smoothed control of it) with each loop's `rpm` its speed, in `tape` mode
-(which takes the labels as they are: grains and orders look for an engine's rhythm near them).
+(which takes the labels as they are: grains, orders and wavetable look for an engine's rhythm near them).
 `follow` is how far the pitch goes with it: the ratio to the recording's, to that power (1: all the
 way; 0.5: half as far in octaves; 0: not at all, only the crossfade).
 
@@ -191,7 +203,7 @@ not combustion engines, whose roughness lives between the tones and would go wit
 `sc_analyze rec.wav --clean 0.8 out.wav` writes a recording cleaned, to hear it on its own.
 
 `formant` (grains, orders): 1 keeps the recording's resonances where they were as the revs move,
-0 moves them with the revs (like tape); 0.6 matches real recordings at other revs best. `life`
+0 moves them with the revs (like tape); 0.6 matches real recordings at other revs best. Outside wavetable mode, `life`
 wanders each recording's pitch (±0.3 %) and level (±10 %) slowly so a loop never quite repeats.
 
 Orders mode only (things a recording can't do):

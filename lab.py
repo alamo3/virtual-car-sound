@@ -111,7 +111,6 @@ class Lab:
         self.swell = engine.TipInSwell()
         self.pedal = tk.DoubleVar(value=0.0)
         self.hold = tk.BooleanVar(value=False)
-        self.small = tk.BooleanVar(value=voices.SMALL_SPEAKER)
         self.floored = False
         self._release_job = None
         self.voice = None
@@ -212,10 +211,6 @@ class Lab:
         self.hold_slider = LabSlider(drive, 0.0, 180.0, 50.0, 50.0, step=1.0,
                                      command=lambda v: self.hold.set(True))
         self.hold_slider.pack(fill="x")
-        ttk.Checkbutton(drive, text="Small speaker mode", variable=self.small,
-                        style="Card.TCheckbutton",
-                        command=lambda: self.voice.set_small_speaker(self.small.get())
-                        ).pack(anchor="w", pady=(8, 0))
 
         explore = self._card(left, "Explore")
         ttk.Label(explore, text="Mutate amount", style="Muted.Card.TLabel").pack(anchor="w")
@@ -299,7 +294,6 @@ class Lab:
     def _rebuild(self):
         t = time.monotonic()
         new = presets.make_voice(self.factory, self.attrs if self.cls else None, self.muls)
-        new.set_small_speaker(self.small.get())
         new.output.play()
         if self.voice is not None:
             self.voice.output.stop()

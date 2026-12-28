@@ -1,0 +1,50 @@
+// Ember: a synthesized four-cylinder cabin voice. No external audio assets.
+// The crank and combustion layers trade places with the intake as revs rise.
+{
+  "name": "Ember",
+  "idle": 900, "redline": 7500, "engine": true, "gears": true,
+  "trim": 1.9, "clip": 1.15, "highpass": 32,
+  "knobs": {
+    "presence": {"value": 0.65, "min": 0, "max": 1},
+    "growl": {"value": 0.55, "min": 0, "max": 1},
+    "texture": {"value": 0.6, "min": 0, "max": 1}
+  },
+  "controls": [
+    {"id":"cycle","type":"value","value":{"src":"rpm","scale":0.008333333}},
+    {"id":"push","type":"value","value":{"src":"load","smooth":[0.022,0.095]}},
+    {"id":"fast","type":"value","value":{"src":"pedal","smooth":0.009}},
+    // Ease the firing edge in with pedal travel, even when load is high at low rpm.
+    {"id":"pressure","type":"value","value":{"src":"fast","curve":[[0,0],[0.2,0.06],[0.35,0.22],[0.5,0.68],[0.62,1]],"smooth":[0.028,0.07]}},
+    {"id":"slow","type":"value","value":{"src":"fast","smooth":0.15}},
+    {"id":"tip","type":"value","value":{"sub":["fast","slow"],"clamp":[0,1]}},
+    {"id":"bark","type":"env","on":"shift","attack":0.012,"hold":0.027,"decay":0.13},
+    {"id":"lift","type":"env","on":"liftoff","attack":0.014,"hold":0.09,"decay":0.52},
+    {"id":"snap","type":"value","value":{"add":["tip","bark",{"mul":[0.4,"lift"]}],"clamp":[0,1]}},
+    {"id":"rise","type":"value","value":{"src":"rpm","curve":[[900,0],[2200,0.16],[3800,0.48],[6000,0.91],[7500,1]]}},
+    {"id":"level","type":"value","value":{"mul":[{"src":"push","range":[0.31,1]},{"src":"shifting","range":[1,0.57]},{"src":"snap","range":[1,1.35]}],"smooth":0.01}},
+    {"id":"open","type":"value","value":{"add":[{"src":"rise","range":[580,1650]},{"mul":["push",850]},{"mul":["snap",470]}]}}
+  ],
+  "nodes": [
+    {"id":"crank","type":"stack","freq":"cycle","ratios":[1,2,3,5,6,7],"levels":[0.24,0.74,0.67,0.29,0.47,0.22],
+     "gain":{"mul":[{"src":"push","range":[0.54,0.36]},{"src":"rise","range":[0.84,1.44]}]}},
+    {"id":"pulse","type":"firings","freq":{"src":"cycle","scale":4},"pattern":[1,0.72,0.91,0.82],
+     "ampJitter":{"mul":[{"src":"texture","range":[0.04,0.28]},{"src":"pressure","range":[0.42,1]}]},"jitter":{"src":"texture","range":[0.003,0.025]}},
+    {"id":"coast","type":"misfire","in":"pulse","chance":{"mul":["overrun","texture",0.19]}},
+    {"id":"burn","type":"burst","in":"coast","attack":{"src":"rise","range":[0.00032,0.00013]},
+     "decay":{"src":"rpm","curve":[[900,0.005],[2400,0.0027],[4200,0.0015],[7500,0.00085]]}},
+    {"id":"report","type":"pops","in":"pulse","chance":{"mul":["lift","overrun",0.13]},"gain":2.6},
+    {"id":"pop","type":"burst","in":"report","attack":0.00016,"decay":0.0018,"noise":0.17},
+    {"id":"block","type":"filter","in":["burn","pop"],"mode":"highpass","freq":{"src":"rise","range":[85,53]},"q":0.64},
+    {"id":"port","type":"filter","mode":"bandpass","freq":{"src":"rise","range":[270,515]},"q":1.2,"in":"block"},
+    {"id":"intake","type":"amp","in":"port","gain":{"mul":[{"src":"growl","range":[0.3,1.65]},{"add":["rise","snap",0.08]}]}},
+    {"id":"pipe","type":"resonator","in":"block","freq":103,"ratios":[1,1.73,2.52,3.84,6.17],"levels":[0.85,1,0.52,0.38,0.23],"decay":0.012,"gain":0.006},
+    {"id":"manifold","type":"shaper","in":["pipe","block","intake","crank"],"mode":"asym","drive":{"src":"push","range":[1,1.75]},"mix":0.38,"bias":0.09},
+    {"id":"shell","type":"filter","mode":"lowpass","freq":"open","q":0.73,"in":"manifold"},
+    // Short, firing-synchronous pressure pulses keep the upper mids audible at low revs.
+    {"id":"strike","type":"burst","in":"coast","attack":0.000065,"decay":0.00048,"noise":{"mul":[0.08,"pressure"]}},
+    {"id":"edge","type":"filter","mode":"highpass","freq":720,"q":0.72,"in":"strike"},
+    {"id":"cover","type":"filter","mode":"lowpass","freq":{"src":"push","range":[2350,4200]},"q":0.68,"in":"edge"},
+    {"id":"detail","type":"amp","in":"cover","gain":{"mul":["presence",{"src":"pressure","range":[0.25,1]},{"add":[{"src":"rise","range":[1.18,0.46]},{"mul":[0.52,"push"]},{"mul":[0.33,"snap"]}]}]}},
+    {"id":"out","type":"output","in":["shell","detail"],"gain":"level"}
+  ]
+}

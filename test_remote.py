@@ -1,0 +1,176 @@
+"""The EQ setting and the car queries, end to end short of Bluetooth: no Pi, adapter or car needed."""
+import json
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import ble_control
+import car_data
+import native_sound
+import obd
+import obd_debug
+
+
+class QueryRules(unittest.TestCase):
+    def test_reads_only(self):
+        self.assertEqual(obd_debug.check("7e4", "22 01 01"), (0x7E4, "220101"))
+        self.assertEqual(obd_debug.check("AT", "atrv"), (None, "ATRV"))
+        for hdr, cmd in (("7E4", "1003"), ("7E4", "2E010100"), ("7E4", "3101FF00"), ("7E4", "14FFFFFF"),
+                         ("7E4", "3E00"), ("7E4", "2701"), ("7E4", "1101"), ("7D1", "220101"), ("7D4", "220101"),
+                         ("7D2", "220101"), ("730", "220101"), ("7DF", "220101"), ("7EC", "220101"), ("123", "220101"),
+                         ("7E4", ""), ("7E4", "2201010"), ("7E4", "zz"), ("7E4", "22010101010101010101"),
+                         ("AT", "ATZ"), ("AT", "ATSP0"), ("AT", "ATRV\rATZ"), ("", "")):
+            with self.assertRaises(ValueError, msg=f"{hdr} {cmd}"):
+                obd_debug.check(hdr, cmd)
+
+    def test_replies(self):
+        p = obd_debug.parse
+        self.assertEqual(p(["62F44926F40D00"], "62"), {"hex": "62F44926F40D00"})
+        self.assertEqual(p(["00A", "0:620101AABBCC", "1:DDEEFF11AAAAAA", "STOPPED"], "62"), {"hex": "620101AABBCCDDEEFF11"})
+        self.assertEqual(p(["7F2278", "620101AA"], "62"), {"hex": "620101AA"})
+        self.assertEqual(p(["7F2231"], "62"), {"err": "no such id"})
+        self.assertEqual(p(["NODATA"], "62"), {"err": "no answer"})
+        self.assertEqual(p([], "62"), {"err": "no answer"})
+        self.assertIn("cut short", p(["00A", "0:620101AABBCC"], "62")["err"])
+        self.assertEqual(p(["4300"], "43"), {"hex": "4300"})
+
+
+class Remote(unittest.TestCase):
+    """The engine's side with a fake adapter: commands in, notifications out."""
+
+    def setUp(self):
+        elm = obd.Elm327(port="fake")
+        long = bytes.fromhex("62F190") + bytes(range(200))
+        lines = [f"{len(long):03X}"] + [f"{i % 16:X}:{long[a:a + 7].hex().upper()}"
+                                        for i, a in enumerate(range(0, len(long), 7))]
+        self.long = long
+        elm.ser = obd.FakeSerial({cmd: ["\r".join(reply) + "\r\r>"] for cmd, reply in {
+            "22F449F40D": ["62F44980F40D32"], "22E003": ["62E00301020304"], "22F190": lines,
+            "22E0FF": ["7F2231"], "ATRV": ["12.6V"]}.items()})
+        self.reader = obd.IoniqReader(elm, rpm_every=0)
+        self.settings = car_data.Settings()
+        self.native = native_sound.NativeSound("null")
+        self.addCleanup(self.native.sock.close)
+        engine = SimpleNamespace(settings=self.settings, native=self.native, link=SimpleNamespace(reader=self.reader),
+                                 reader=self.reader, fresh=True, speed=0, info="", message="")
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.file = Path(folder.name) / "settings.json"
+        self.control = ble_control.ControlServer(engine, [], lambda s: car_data.save_settings(s, self.file),
+                                                 log=lambda m: None)
+        self.sent = []
+        self.control._notify = lambda uuid, data: self.sent.append((uuid, data))
+        self.control._telemetry = lambda native=False: b""
+
+    def answers(self, want):
+        got, pieces, end = {}, {}, time.monotonic() + 5
+        while len(got) < want and time.monotonic() < end:
+            self.control._pump(time.monotonic())
+            for uuid, data in self.sent:
+                if uuid == ble_control.OBD:
+                    self.assertLessEqual(len(data), 182)
+                    ident, i, n, text = data.decode().split(" ", 3)
+                    pieces.setdefault(ident, []).append(text)
+                    if len(pieces[ident]) == int(n):
+                        got[ident] = json.loads("".join(pieces[ident]))
+            self.sent.clear()
+            time.sleep(0.002)
+        return got
+
+    def test_queries_between_reads(self):
+        self.reader.start()
+        for i, q in enumerate(("7E5 22E003", "7E5 22F190", "7E5 22E0FF", "AT ATRV", "7D1 220101", "7E5 2EE00301")):
+            self.control.apply(f"obd {i} {q}")
+        got = self.answers(6)
+        self.reader.stop()
+        self.reader.join(2)
+        self.assertEqual(got["0"]["hex"], "62E00301020304")
+        self.assertEqual(got["1"]["hex"], self.long.hex().upper())
+        self.assertEqual(got["2"]["err"], "no such id")
+        self.assertEqual(got["3"]["text"], "12.6V")
+        self.assertIn("safety", got["4"]["err"])
+        self.assertIn("isn't a read", got["5"]["err"])
+        self.assertEqual(self.reader.speed, 50)          # the engine's own reads carried on
+        self.assertEqual(self.control.engine.message, "")
+
+    def test_nobody_left_waiting(self):
+        replies = []
+        obd_debug.ask(self.reader, "7E5", "22E003", replies.append)
+        self.reader.stop()
+        self.reader.run()
+        obd_debug.ask(self.reader, "7E5", "22E003", replies.append)
+        obd_debug.ask(None, "7E5", "22E003", replies.append)
+        self.assertEqual(len(replies), 3)
+        self.assertTrue(all("err" in r or "hex" in r for r in replies))
+
+    def test_eq(self):
+        commands = []
+        self.native.command = commands.append
+        for text in ("set eq_bass -3.5", "set eq_treble 40", "set eq_mid nan"):
+            self.control.apply(text)
+        self.native.settings(self.settings)
+        self.assertIn("eq -3.5 0.0 12.0", commands)
+        self.assertEqual(json.loads(self.control._status())["nat"]["eq"], [-3.5, 0.0, 12.0])
+        again = car_data.load_settings(car_data.Settings(), self.file, log=lambda m: None)
+        self.assertEqual((again.eq_bass, again.eq_mid, again.eq_treble), (-3.5, 0.0, 12.0))
+
+    def test_status_fits_a_notification(self):
+        e = self.control.engine
+        e.info, e.message, e.speed = "x" * 60, "y" * 120, 188.8
+        self.settings.native_sound = "Cadillac CT5-V Blackwing, supercharged V8 (game sets)"
+        self.settings.eq_bass = self.settings.eq_mid = self.settings.eq_treble = -11.5
+        self.native.state = {"g": 8, "rpm": 12345, "kmh": 188.8, "lim": 1, "td": "hard to 100 km/h", "ur": 9999,
+                             "cpu": 100.0, "live": 1, "cs": 1}
+        self.native.state_at = time.monotonic()
+        self.assertLessEqual(len(self.control._status()), 512)
+
+
+class Power(unittest.TestCase):
+    """restart / reboot, with systemctl, sudo and kill replaced: nothing here is really restarted."""
+
+    def run_it(self, what, results):
+        calls = []
+
+        def run(cmd, **_):
+            calls.append(cmd)
+            return results.pop(0)
+        with patch("ble_control.subprocess.run", run), patch("ble_control.os.kill") as kill:
+            return ble_control.power(what), calls, kill
+
+    def test_restart(self):
+        said, _, kill = self.run_it("restart", [SimpleNamespace(stdout="4321\n")])
+        self.assertEqual(said, "")
+        kill.assert_called_once_with(4321, ble_control.signal.SIGTERM)
+        for pid in ("0\n", "", "1\n"):
+            said, _, kill = self.run_it("restart", [SimpleNamespace(stdout=pid)])
+            self.assertIn("isn't running", said)
+            kill.assert_not_called()
+
+    def test_reboot(self):
+        ok, no = SimpleNamespace(returncode=0), SimpleNamespace(returncode=1)
+        said, calls, _ = self.run_it("reboot", [ok])
+        self.assertEqual((said, calls), ("", [["sudo", "-n", "systemctl", "reboot"]]))
+        said, calls, _ = self.run_it("reboot", [no, no])
+        self.assertIn("install_service.sh", said)
+        self.assertEqual(len(calls), 2)
+
+    def test_bluetooth_service_does_it_itself(self):
+        import ble_service
+        with tempfile.TemporaryDirectory() as d, patch("ble_control.BLE_SOCKET", d + "/ble"), \
+                patch("ble_control.MAIN_SOCKET", d + "/none"), patch("ble_control.power", return_value="No.") as power:
+            svc = ble_service.BleService()
+            svc._svc, svc._svc_at = "active", time.monotonic()
+            svc._command("reboot")
+            end = time.monotonic() + 2
+            while not svc._notice() and time.monotonic() < end:
+                time.sleep(0.01)
+            power.assert_called_once_with("reboot")
+            self.assertEqual(json.loads(svc._status())["msg"], "No.")
+            svc._in.close(), svc._out.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

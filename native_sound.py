@@ -161,13 +161,14 @@ class NativeSound:
 
     def settings(self, s):
         """Sends the settings that changed (the sound, volume, gearshifts) -- cheap to call often."""
-        from ble_control import MIX_KEYS
+        from ble_control import EQ_KEYS, MIX_KEYS
         mix = " ".join(f"{getattr(s, key):.2f}" for key in MIX_KEYS) if s.realism else "off"
         patch = self.patches.get(s.native_sound)          # a pack's sound: a patch file (packs.py)
         want = {
             "sound": SOUNDS.get(s.native_sound, SOUNDS[DEFAULT_SOUND]),
             "volume": f"{max(0.0, min(1.0, s.volume)):.2f}",
             "mix": mix,
+            "eq": " ".join(f"{getattr(s, key):.1f}" for key in EQ_KEYS),
             "gearshifts": "1" if (self.gearshifts and s.native_gears) else "0",
             # the saved "cruise quiet" setting: at a steady cruise the engine settles down
             "cruisesettle": "1" if s.cruise_quiet else "0",

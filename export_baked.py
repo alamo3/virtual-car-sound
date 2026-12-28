@@ -102,7 +102,6 @@ def render_states(name: str) -> dict:
     import main
     import voices
     v = main.VOICES[name]()
-    v.set_small_speaker(False)
     v.output.play()
     dt = 480 / GRAPH_SR
     out = {}

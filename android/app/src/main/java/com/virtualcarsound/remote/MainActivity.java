@@ -49,7 +49,7 @@ import java.util.UUID;
  * Remote control for the Virtual Car Sound engine on the Pi (ble_control.py).
  *
  * Scans for the Pi's Bluetooth LE service (no pairing), connects, and shows: voice picker,
- * volume, idle hum, and switches for effects / virtual gears / small speaker / cruise quiet,
+ * volume, idle hum, and switches for effects / virtual gears / cruise quiet,
  * plus the live status the Pi sends once a second. Reconnects on its own if the link drops.
  */
 public class MainActivity extends Activity {
@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     final List<String> incoming = new ArrayList<>();
     String currentVoice = "";
     SeekBar volume, hum;
-    Switch effects, gears, small, cruise;
+    Switch effects, gears, cruise;
 
     // --- UI -----------------------------------------------------------------------------
     @Override
@@ -129,7 +129,6 @@ public class MainActivity extends Activity {
         effects = toggle(col, "Drive effects (chime, launch, shifts…)", on -> send("set effects " + (on ? 1 : 0)));
         gears = toggle(col, "Virtual gears", on -> send("set virtual_gears " + (on ? 1 : 0)));
         cruise = toggle(col, "Quieter when cruising", on -> send("set cruise_quiet " + (on ? 1 : 0)));
-        small = toggle(col, "Small speaker mode", on -> send("set small_speaker " + (on ? 1 : 0)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(col);
@@ -183,7 +182,7 @@ public class MainActivity extends Activity {
     void setLink(String s) { ui.post(() -> link.setText(s)); }
 
     void setControlsEnabled(boolean on) {
-        for (View v : new View[]{voice, volume, hum, effects, gears, cruise, small}) {
+        for (View v : new View[]{voice, volume, hum, effects, gears, cruise}) {
             v.setEnabled(on);
             v.setAlpha(on ? 1f : 0.4f);
         }
@@ -422,7 +421,6 @@ public class MainActivity extends Activity {
             effects.setChecked(j.optBoolean("fx"));
             gears.setChecked(j.optBoolean("vg"));
             cruise.setChecked(j.optBoolean("cq"));
-            small.setChecked(j.optBoolean("ss"));
             int i = voiceNames.indexOf(currentVoice);
             if (i >= 0 && voice.getSelectedItemPosition() != i) voice.setSelection(i);
         } finally {

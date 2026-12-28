@@ -2,7 +2,7 @@
 """The Pi's Bluetooth link to the phone, as its own service (virtual-car-sound-ble).
 
 The same Bluetooth LE service the engine used to run itself (ble_control.py: COMMAND, STATUS,
-LIST, TELEMETRY), relayed from the engine over local sockets (ControlBridge), plus LOG: the
+LIST, TELEMETRY, OBD), relayed from the engine over local sockets (ControlBridge), plus LOG: the
 engine's log, streamed from the journal. Because it runs on its own, the phone stays connected
 while the engine restarts, updates or is stuck, and can see what it's doing:
 
@@ -30,7 +30,7 @@ from pathlib import Path
 import ble_control as bc
 
 HERE = Path(__file__).resolve().parent
-ENGINE_UNIT = "virtual-car-sound"
+ENGINE_UNIT = bc.ENGINE_UNIT
 BLE_UNIT = "virtual-car-sound-ble"
 STATUS_FRESH_SEC = 3.0          # the engine's status counts as live this long
 LOG_BACKLOG = 300               # journal lines kept for a phone that connects later
@@ -92,6 +92,8 @@ class BleService(bc.ControlServer):
                 except ValueError:
                     continue
                 self._notify(bc.STATUS, self._status())
+            elif kind == b"O":
+                self._notify(bc.OBD, data)
             elif kind == b"V":
                 try:
                     self.voices = list(json.loads(data))
@@ -128,8 +130,8 @@ class BleService(bc.ControlServer):
             st = {"v": self.status.get("v", ""), "vol": self.status.get("vol", 1.0), "car": False,
                   "cq": self.status.get("cq", True), "svc": svc,
                   "msg": self.message or SVC_MESSAGES.get(svc, "The engine isn't reporting.")}
-        if self.message:
-            st["msg"] = self.message
+        if self._notice() or self.message:
+            st["msg"] = self._notice() or self.message
         return json.dumps(st, separators=(",", ":")).encode("utf-8")
 
     def _telemetry(self) -> bytes:
@@ -137,6 +139,8 @@ class BleService(bc.ControlServer):
 
     # --- the phone's side -----------------------------------------------------------------
     def _command(self, text: str):
+        if text in bc.POWER:                            # here, not in the engine: it may be stuck
+            return self._power(text)
         if text == "logs":                              # the recent log, for a phone that just connected
             lines = list(self.backlog)[-LOG_REPLAY:]
             self.pending_log.extendleft(reversed([ln.encode("utf-8")[:LOG_LINE_MAX] for ln in lines]))
@@ -146,6 +150,8 @@ class BleService(bc.ControlServer):
         try:
             self._out.sendto(text.encode("utf-8"), bc.MAIN_SOCKET)
             self.message = ""
+            if text.startswith("obd "):
+                return                                  # its reply comes on OBD
         except OSError:
             if text not in ("voices", "status"):
                 self.message = "The engine isn't running right now, so that didn't go through."

@@ -35,6 +35,16 @@ struct LoopAnalysis {
     float cycleHz() const { return cycle > 0 ? (float)(rate / cycle) : rpm / 120.f; }
 };
 
+// Phase-coherent RMS spectrum and a signed variation derived from cycle scatter.
+// The three bandwidths keep high orders below Nyquist as the revs rise.
+struct CycleTable {
+    static constexpr int size = 2048, orders = 224;
+    struct Band { std::vector<float> base, variation; };
+    Band bands[3];
+    void build(const LoopAnalysis& a);
+    float read(double phase, float step, float variation) const;
+};
+
 struct LoopOptions {
     int cylinders = 2;          // firings per two crank turns, for the grains' firing period (2: once a turn, which any engine repeats at)
     int maxOrders = 0;          // resynthesis: the most orders a cycle (0: none)

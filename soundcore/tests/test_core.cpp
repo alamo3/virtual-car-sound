@@ -507,7 +507,7 @@ static void loopAnalysisFindsTheRevsAndOrders() {
 // set stretches them (further, they keep some of a strong order where it was).
 static void loopsFollowTheRevs() {
     std::string path = syntheticLoop(3000, "sc_test_loop_3000.wav");
-    for (const char* mode : {"grains", "orders", "tape"}) {
+    for (const char* mode : {"grains", "orders", "tape", "wavetable"}) {
         std::string err;
         auto same = playLoops(path, mode, 3000, 3000, &err);
         CHECK(!same.empty(), "%s: %s", mode, err.c_str());
@@ -1017,6 +1017,119 @@ static void driveAndSpeech(const std::string& fx) {
     CHECK(peak == 0, "muted speech");
 }
 
+// Opposite input phases must not null out at the midpoint of an RPM crossfade.
+static void cycleTableAlignment() {
+    LoopAnalysis a;
+    a.K = 200;
+    a.nCycles = 1;
+    a.mean.resize(a.K);
+    a.mean.back() = 0.3f;
+    a.coef = a.mean;
+    CycleTable x, y;
+    x.build(a);
+    a.mean.back() = -0.3f;
+    a.coef = a.mean;
+    y.build(a);
+    float peak = 0, folded = 0;
+    for (int i = 0; i < 2048; ++i) {
+        double p = i / 2048.;
+        float v = .5f * (x.read(p, .001f, 0) + y.read(p, .001f, 0));
+        peak = std::max(peak, std::fabs(v));
+        folded = std::max(folded, std::fabs(x.read(p, .003f, 0)));
+    }
+    CHECK(std::fabs(peak - .3f) < .001f, "wavetable crossfade peak %.4f", peak);
+    CHECK(folded < 1e-5f, "wavetable above Nyquist %.4f", folded);
+}
+
+// wavetable: with life 0 every cycle is the same; with life 1 they differ, as loud overall.
+// mids at 0 takes the 170 Hz..1.15 kHz band down and leaves the low end.
+static void wavetableLifeAndBands() {
+    std::string path = syntheticLoop(3000, "sc_test_loop_fir.wav");
+    auto play = [&](const std::string& more) {
+        std::string err;
+        auto v = compilePatch("{\"trim\":1,\"clip\":0,\"highpass\":0,\"nodes\":[{\"id\":\"e\",\"type\":\"loops\",\"mode\":\"wavetable\","
+                              "\"rpm\":3000," + more + ",\"loops\":[{\"file\":\"" + path + "\",\"rpm\":3000}]},"
+                              "{\"id\":\"o\",\"type\":\"output\",\"in\":\"e\"}]}", 48000, "", &err);
+        CHECK(v != nullptr, "%s", err.c_str());
+        std::vector<float> x;
+        if (!v) return x;
+        v->volume = 1;
+        std::vector<float> l(256), r(256);
+        EngineState st;
+        st.rpm = 3000; st.load = 1;
+        for (int b = 0; b < 750; ++b) { v->set(st, 1, 0, 0); v->render(l.data(), r.data(), 256); x.insert(x.end(), l.begin(), l.end()); }
+        return x;
+    };
+    auto still = play("\"life\":0"), alive = play("\"life\":1"), thin = play("\"life\":0,\"mids\":0");
+    if (still.empty() || alive.empty() || thin.empty()) return;
+    const size_t cyc = 1920;                          // two turns at 3000 rpm
+    auto change = [&](const std::vector<float>& x) {  // one cycle to the next, against the whole
+        double d = 0, e = 0;
+        for (size_t i = 48000; i + cyc < x.size(); ++i) { d += (x[i + cyc] - x[i]) * (x[i + cyc] - x[i]); e += x[i] * x[i]; }
+        return std::sqrt(d / e);
+    };
+    auto db = [&](const std::vector<float>& x) { double e = 0; for (size_t i = 48000; i < x.size(); ++i) e += x[i] * x[i]; return 10 * std::log10(e); };
+    CHECK(change(still) < 0.02, "life 0: the cycles differ by %.3f", change(still));
+    CHECK(change(alive) > 0.03, "life 1: the cycles differ by only %.3f", change(alive));
+    CHECK(std::fabs(db(alive) - db(still)) < 1.5, "life changes the level by %.1f dB", db(alive) - db(still));
+    double low = toneDb(thin, 48000, thin.size(), 100, 48000) - toneDb(still, 48000, still.size(), 100, 48000);
+    double up = toneDb(thin, 48000, thin.size(), 400, 48000) - toneDb(still, 48000, still.size(), 400, 48000);
+    CHECK(up < low - 4, "mids 0: 400 Hz %+.1f dB, 100 Hz %+.1f dB", up, low);
+}
+
+// the EQ: flat it changes nothing; each control moves its own band; a big change glides in without a click
+static void eqMovesItsOwnBand() {
+    auto run = [](float b, float m, float t, float hz) {
+        Eq e(48000);
+        e.set(b, m, t);
+        std::vector<float> l(96000), r(96000);
+        for (size_t i = 0; i < l.size(); ++i) l[i] = r[i] = 0.1f * (float)std::sin(2 * M_PI * hz * i / 48000);
+        for (size_t i = 0; i < l.size(); i += 256) e.process(&l[i], &r[i], 256);
+        return l;
+    };
+    auto change = [&](float b, float m, float t, float hz) {
+        return toneDb(run(b, m, t, hz), 48000, 96000, hz, 48000) - toneDb(run(0, 0, 0, hz), 48000, 96000, hz, 48000);
+    };
+    auto flat = run(0, 0, 0, 100);
+    bool same = true;
+    for (size_t i = 0; i < flat.size(); ++i) same &= flat[i] == 0.1f * (float)std::sin(2 * M_PI * 100.f * i / 48000);
+    CHECK(same, "flat, the EQ changes the sound");
+    for (float db : {-9.f, 9.f}) {
+        CHECK(std::fabs(change(db, 0, 0, 50) - db) < 1, "bass %+.0f: %+.1f dB at 50 Hz", db, change(db, 0, 0, 50));
+        CHECK(std::fabs(change(db, 0, 0, 3000)) < 0.5, "bass %+.0f: %+.1f dB at 3 kHz", db, change(db, 0, 0, 3000));
+        CHECK(std::fabs(change(0, db, 0, 900) - db) < 0.5, "mids %+.0f: %+.1f dB at 900 Hz", db, change(0, db, 0, 900));
+        CHECK(std::fabs(change(0, db, 0, 40)) < 1, "mids %+.0f: %+.1f dB at 40 Hz", db, change(0, db, 0, 40));
+        CHECK(std::fabs(change(0, 0, db, 14000) - db) < 1, "treble %+.0f: %+.1f dB at 14 kHz", db, change(0, 0, db, 14000));
+        CHECK(std::fabs(change(0, 0, db, 300)) < 0.5, "treble %+.0f: %+.1f dB at 300 Hz", db, change(0, 0, db, 300));
+    }
+    CHECK(std::fabs(change(99, 0, 0, 50) - 12) < 1, "not held to 12 dB");
+    Eq e(48000);                                    // flat to full bass in the middle of a 100 Hz tone
+    float last = 0, step = 0;
+    for (int b = 0; b < 100; ++b) {
+        float l[256], r[256];
+        for (int i = 0; i < 256; ++i) l[i] = r[i] = 0.1f * (float)std::sin(2 * M_PI * 100.0 * (b * 256 + i) / 48000);
+        if (b == 50) e.set(12, 0, 0);
+        e.process(l, r, 256);
+        for (float x : l) { step = std::max(step, std::fabs(x - last)); last = x; }
+    }
+    CHECK(step < 0.4f * 2 * (float)M_PI * 100 / 48000 * 1.5f, "a click when the bass moves (step %.4f)", step);
+}
+
+// what's mixed in goes through the engine's EQ too
+static void mixInGetsTheEq() {
+    auto level = [](float bass) {
+        Engine e(48000);
+        e.skipChime(); e.setActive(false); e.setEq(bass, 0, 0);
+        int at = 0;
+        e.mixIn = [&](float* l, float* r, int n) { for (int i = 0; i < n; ++i, ++at) l[i] = r[i] = 0.1f * (float)std::sin(2 * M_PI * 60.0 * at / 48000); };
+        std::vector<float> x, l(256), r(256);
+        for (int b = 0; b < 375; ++b) { e.render(Inputs{}, l.data(), r.data(), 256); x.insert(x.end(), l.begin(), l.end()); }
+        return toneDb(x, 48000, x.size(), 60, 48000);
+    };
+    CHECK(std::fabs(level(0) - 20 * std::log10(0.1 / Engine::MIX_IN_GAIN / 2)) < 0.5, "mixed-in sound at %.1f dB", level(0));
+    CHECK(std::fabs(level(-9) - level(0) + 9) < 1, "mixed-in sound: bass -9 gives %.1f dB", level(-9) - level(0));
+}
+
 int main(int argc, char** argv) {
     std::string fx = argc > 1 ? argv[1] : "";
     sweepPlaysAtTheRevsAsked();
@@ -1040,6 +1153,10 @@ int main(int argc, char** argv) {
     patchCatalogueMatchesTheCompiler();
     loopAnalysisFindsTheRevsAndOrders();
     loopsFollowTheRevs();
+    cycleTableAlignment();
+    wavetableLifeAndBands();
+    eqMovesItsOwnBand();
+    mixInGetsTheEq();
     cleanTonesKeepsTheTones();
     patchSoloMuteTap();
     patchSwapCrossfades();

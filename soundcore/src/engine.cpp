@@ -15,7 +15,7 @@ namespace {
 // around -1 to -5 dBFS, so the limiter only catches the odd extreme. (At 0.5 they overshot by
 // 4-5 dB and the limiter clamped down on every exhaust pulse -- heard as a distorted crackle --
 // and left nothing for the amp or the car after it.) Turn the car / amp up to make up the level.
-constexpr float OUTPUT_TRIM = 0.25f, CEILING = 0.89f, LOOKAHEAD_SEC = 0.003f, LIMIT_RELEASE_SEC = 0.25f;
+constexpr float OUTPUT_TRIM = 1.f / Engine::MIX_IN_GAIN, CEILING = 0.89f, LOOKAHEAD_SEC = 0.003f, LIMIT_RELEASE_SEC = 0.25f;
 constexpr float LIMITER_CUT_LEVEL = 0.35f, LIMITER_EASE_SEC = 0.004f;
 constexpr float CORNER_LEAN = 0.45f, CORNER_FULL_MS2 = 3.9f;   // the lean: this far over by 0.4 g
 constexpr float SPEED_FROM_KMH = 30.f, SPEED_FULL_KMH = 120.f, SPEED_GAIN_DB = 3.f, SPEED_BRIGHT_DB = 2.f;
@@ -89,7 +89,7 @@ bool TestDrive::step(float dt) {
 
 // --- Engine ----------------------------------------------------------------------------------
 Engine::Engine(int sampleRate, const std::string& effectsDir)
-    : sr_(sampleRate), cabin_(sampleRate), effects_(sampleRate, effectsDir), tires_(sampleRate), la_(std::max(2, (int)(LOOKAHEAD_SEC * sampleRate))),
+    : sr_(sampleRate), cabin_(sampleRate), effects_(sampleRate, effectsDir), tires_(sampleRate), eq_(sampleRate), la_(std::max(2, (int)(LOOKAHEAD_SEC * sampleRate))),
       lifeLoad_(0.25f, sampleRate, 0x4C1F), lifeRpm_(0.4f, sampleRate, 0x4C20) {
     for (int s = 0; s < 4; ++s) voices_[s] = makeVoice((Sound)s, sampleRate);
     delayL_.reset(new float[la_ - 1]()); delayR_.reset(new float[la_ - 1]());
@@ -305,6 +305,8 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
     effects_.mix(l, r, frames, vol);
     speedMix(l, r, frames, kmh);
     lean(l, r, frames, in.speedMs * in.yawRate);
+    if (mixIn) mixIn(l, r, frames);
+    eq_.process(l, r, frames);
     limit(l, r, frames);
 
     readout_.rpm = st.rpm; readout_.kmh = kmh; readout_.load = st.load; readout_.gear = st.gear; readout_.limiter = st.limiter;

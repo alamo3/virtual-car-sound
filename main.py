@@ -559,7 +559,6 @@ class Engine:
         self.info = ""
         self.message = ""                # last problem worth showing the phone ("" = none)
         self.mute_power_on_until = 0.0   # an early chime was already played (headless boot)
-        self._applied = None
         self._last = None
 
     def chime_now(self, hold_off=30.0):
@@ -585,7 +584,6 @@ class Engine:
                     n for n in VOICES if n != name)
                 self.settings.voice = fallback
                 return self.select_voice(fallback)
-            self.built[name].set_small_speaker(self.settings.small_speaker)
             self.log(f"voice: {name} (built in {time.monotonic() - t:.1f} s)")
         self.message = ""
         if self.current is not None:
@@ -597,10 +595,6 @@ class Engine:
         s = self.settings
         if s.voice != (self.current.name if self.current else None):
             self.select_voice(s.voice)
-        if s.small_speaker != self._applied:
-            for v in self.built.values():
-                v.set_small_speaker(s.small_speaker)
-            self._applied = s.small_speaker
 
     def tick(self, now=None):
         now = time.monotonic() if now is None else now
@@ -738,8 +732,7 @@ def run_gui(args, settings, link):
     OptionMenu(window, voice_var, *VOICES).pack(fill="x", padx=8, pady=(6, 0))
     status = Label(window, text="", anchor="w")
     status.pack(fill="x", padx=8)
-    for field, text in (("small_speaker", "Small speaker mode (laptop / 2-3\" speaker)"),
-                        ("effects", "Drive effects (launch, regen, reverse, power-on chime)"),
+    for field, text in (("effects", "Drive effects (launch, regen, reverse, power-on chime)"),
                         ("cruise_quiet", "Quieter when cruising"),
                         ("virtual_gears", "Virtual gears (EV voices)")):
         Checkbutton(window, text=text,

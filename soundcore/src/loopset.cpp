@@ -102,6 +102,47 @@ std::vector<double> trackCycles(const std::vector<float>& x, double cyc, size_t 
 
 }  // namespace
 
+void CycleTable::build(const LoopAnalysis& a) {
+    // The takes start at arbitrary crank angles. Give each order a fixed phase
+    // across all RPMs and loads so shared partials add during a crossfade.
+    std::vector<std::complex<float>> spectrum(size), scatter(size);
+    for (int h = 1; h <= std::min(orders, a.K); ++h) {
+        double power = 0;
+        for (int c = 0; c < a.nCycles; ++c)
+            power += std::norm(a.coef[c * a.K + h - 1]);
+        power /= a.nCycles;
+        double variance = std::max(0., power - std::norm(a.mean[h - 1]));
+        double angle = kTau * std::fmod(h * h * 0.38196601125, 1.);
+        spectrum[h] = std::polar((float)std::sqrt(power), (float)angle);
+        scatter[h] = std::polar((float)std::sqrt(variance), (float)(angle + h * 2.4));
+    }
+    for (int b = 0; b < 3; ++b) {
+        auto bake = [&](auto bins, std::vector<float>& dst) {
+            // fft() is unnormalised. Positive frequencies alone give the real cosine sum.
+            std::fill(bins.begin() + (orders >> b) + 1, bins.end(), 0.f);
+            fft(bins, true);
+            dst.resize(size + 1);
+            for (int i = 0; i < size; ++i) dst[i] = bins[i].real();
+            dst[size] = dst[0];
+        };
+        bake(spectrum, bands[b].base);
+        bake(scatter, bands[b].variation);
+    }
+}
+
+float CycleTable::read(double phase, float step, float variation) const {
+    double pos = phase * size;
+    int i = (int)pos;
+    float u = (float)(pos - i);
+    auto sample = [&](const std::vector<float>& v) { return v[i] + u * (v[i+1] - v[i]); };
+    auto band = [&](int b) { return sample(bands[b].base) + variation * sample(bands[b].variation); };
+    float edge = step * orders;
+    int b = edge < .5f ? 0 : edge < 1.f ? 1 : 2;
+    float mix = std::clamp((edge / (1 << b) - .36f) / .12f, 0.f, 1.f);
+    float y = band(b);
+    return mix > 0 ? y + mix * ((b == 2 ? 0.f : band(b+1)) - y) : y;
+}
+
 void cleanTones(std::vector<float>& x, int rate, float amount) {
     amount = std::fmax(0.f, std::fmin(1.f, amount));
     if (amount <= 0.f || x.size() < 8192) return;

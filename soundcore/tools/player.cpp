@@ -9,6 +9,7 @@
 //     (ble_control.py: version 1, flags, speed x100, pedal x200, motor rpm, current x10, seq)
 //   - commands, as text: "sound <name>", "patch <path/to/patch.json>", "knob <name> <value>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
 //     "testdrive start|stop", "rev <0..1>" (revving in place; "rev off" to stop),
+//     "eq <bass> <mids> <treble>" (dB, -12..12),
 //     "cue update|build|ready|problem" (spoken update status)
 //     "sound v8real" is the V8 whose test drive first plays a real V8's recording, to compare them
 // The speed arrives in whole km/h: it's smoothed, and the lag that adds taken back out with the
@@ -165,6 +166,9 @@ int main(int argc, char** argv) {
     Recording real((int)rate, fx + "/real_v8.wav");
     bool compare = soundName == "v8real";          // the V8, its test drive after the real recording
     if (compare) engine.setSound(Sound::V8);
+    real.gain = Engine::MIX_IN_GAIN;
+    bool realEnded = false;                        // through the engine's EQ and limiter, so the two compare fairly
+    engine.mixIn = [&](float* a, float* b, int n) { realEnded = real.mix(a, b, n); };
     float rev = -1.f, pedalGlide = -1.f;
     // Patches glide parameters across each block and the gearbox smooths torque
     // separately. Let tip-in through quickly, easing off a little more gently.
@@ -212,6 +216,12 @@ int main(int argc, char** argv) {
                 cues.volume = std::clamp(std::stof(arg), 0.f, 1.f);
                 engine.setVolume(cues.volume);
                 real.volume = cues.volume;
+            }
+            else if (cmd == "eq") {
+                std::istringstream values(arg);
+                float bass, mid, treble;
+                if (!(values >> bass >> mid >> treble)) continue;
+                engine.setEq(bass, mid, treble);
             }
             else if (cmd == "gearshifts") engine.setGearshifts(arg == "1" || arg == "on" || arg == "true");
             else if (cmd == "mix") {
@@ -263,7 +273,7 @@ int main(int argc, char** argv) {
 
         auto t0 = Clock::now();
         engine.render(in, l.data(), r.data(), frames);
-        if (real.mix(l.data(), r.data(), frames)) engine.startTestDrive();      // now ours
+        if (realEnded) engine.startTestDrive();      // now ours
         cues.mix(l.data(), r.data(), frames);
         for (int i = 0; i < frames; ++i) {
             pcmBuf[2 * i] = (int16_t)std::lround(std::clamp(l[i], -1.f, 1.f) * 32767);

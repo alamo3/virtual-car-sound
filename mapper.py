@@ -161,7 +161,6 @@ class Mapper:
         if self.voice is not None:
             self.voice.output.stop()
         self.voice = voice
-        self.voice.set_small_speaker(False)
         self.voice.output.play()
         mono = np.array(self.voice._buf.data).mean(axis=0)
         self.sr = int(self.voice._buf.sample_rate)

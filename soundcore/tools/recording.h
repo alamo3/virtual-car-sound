@@ -8,7 +8,7 @@
 namespace sc {
 
 // A real recording played as it is, in the engine's place: no voice, drive mix or cabin on it, only
-// the volume. The yardstick for the synthesized V8 through the same speakers in the same car (the
+// the volume and the EQ. The yardstick for the synthesized V8 through the same speakers in the same car (the
 // "V8 vs real recording" sound's test drive: this first, then the V8's own).
 class Recording {
     std::vector<float> l_, r_;
@@ -19,6 +19,7 @@ class Recording {
 
 public:
     float volume = 0.8f;
+    float gain = 1;                     // for where in the chain it's mixed in (Engine::MIX_IN_GAIN)
     Recording(int sr, const std::string& path) : sr_(sr) {
         int rate = 0;
         if (!readWavStereo(path, l_, r_, &rate) || rate <= 0 || l_.size() < 2) { l_.clear(); r_.clear(); return; }
@@ -48,8 +49,8 @@ public:
                 playing_ = false;
                 ended = true;
             }
-            l[i] = l[i] * (1.f - gain_) + a * gain_ * volume;
-            r[i] = r[i] * (1.f - gain_) + b * gain_ * volume;
+            l[i] = l[i] * (1.f - gain_) + a * gain_ * volume * gain;
+            r[i] = r[i] * (1.f - gain_) + b * gain_ * volume * gain;
         }
         return ended;
     }

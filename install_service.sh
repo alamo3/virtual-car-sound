@@ -23,6 +23,7 @@
 #   - makes the Python environment (.venv) if it is missing, and installs requirements
 #   - adds the user to the bluetooth / audio / dialout groups (phone app, speaker, OBD)
 #   - switches Bluetooth on at boot
+#   - lets that user reboot the Pi without a password (the desktop remote's button)
 #   - writes /etc/default/virtual-car-sound with the start options (edit to change them)
 #   - writes /etc/systemd/system/virtual-car-sound.service, enables and starts it
 # Native and data-only use local files at start and update in the background.
@@ -39,6 +40,7 @@ UNIT=/etc/systemd/system/$NAME.service
 # engine restarts or updates, relays the engine's data and streams its log to the app
 BLE_NAME=$NAME-ble
 BLE_UNIT=/etc/systemd/system/$BLE_NAME.service
+SUDO_RULE=/etc/sudoers.d/$NAME
 HW_WATCHDOG=/etc/systemd/system.conf.d/90-$NAME-watchdog.conf
 DEFAULTS=/etc/default/$NAME
 RUN_USER="${SUDO_USER:-$(id -un)}"
@@ -110,6 +112,16 @@ install() {
     for g in bluetooth audio dialout; do
         if getent group "$g" >/dev/null; then usermod -aG "$g" "$RUN_USER"; fi
     done
+
+    # let the desktop remote reboot the Pi: this one command, nothing else (checked before it's put in place)
+    local rule; rule=$(mktemp)
+    echo "$RUN_USER ALL=(root) NOPASSWD: $(command -v systemctl) reboot" > "$rule"
+    if command -v visudo >/dev/null && visudo -cqf "$rule"; then
+        command install -o root -g root -m 0440 "$rule" "$SUDO_RULE"
+    else
+        echo "   (couldn't allow rebooting from the remote)"
+    fi
+    rm -f "$rule"
 
     # sound packs (packs.py): an inbox to scp a pack into, and a USB stick mounted (read-only) when
     # it's plugged in, so a pack at its top is found
@@ -254,7 +266,7 @@ uninstall() {
     need_root uninstall
     systemctl disable --now "$NAME" 2>/dev/null || true
     systemctl disable --now "$BLE_NAME" 2>/dev/null || true
-    rm -f "$UNIT" "$BLE_UNIT" "$USB_RULE"
+    rm -f "$UNIT" "$BLE_UNIT" "$USB_RULE" "$SUDO_RULE"
     if [ -f "$HW_WATCHDOG" ]; then rm -f "$HW_WATCHDOG"; systemctl daemon-reexec; fi
     systemctl daemon-reload
     echo "Removed the $NAME and $BLE_NAME services (kept $DEFAULTS and the project files)."
