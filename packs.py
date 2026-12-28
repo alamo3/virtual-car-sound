@@ -23,6 +23,7 @@ import json
 import os
 import re
 import shutil
+import time
 import zipfile
 from pathlib import Path
 
@@ -87,7 +88,7 @@ def _unpack(zip_path: Path, log) -> str:
     try:
         z = zipfile.ZipFile(zip_path)
     except (zipfile.BadZipFile, OSError) as e:
-        raise ValueError(f"not a readable zip ({e}): still being copied?")
+        raise ValueError(f"not a complete zip ({e}): the copy was cut short, copy it again")
     with z:
         names = z.namelist()
         if "pack.json" not in names:
@@ -188,7 +189,11 @@ def _waiting() -> list[Path]:
     return found
 
 
-_sizes: dict[str, tuple[int, float]] = {}      # a zip still being copied: wait until it stops growing
+# a zip still being copied: wait until it stops growing. A zip's end is written last, so one without
+# it is only part of a copy: a slow link can pause for a while, so it gets COPY_STALL_SEC to go on
+COPY_STALL_SEC = 600.0
+_sizes: dict[str, tuple[tuple[int, float], float]] = {}     # (size, mtime), and since when it's been that
+_partial: set[str] = set()                                  # said once: still being copied
 
 
 def install_waiting(log=print) -> bool:
@@ -200,10 +205,17 @@ def install_waiting(log=print) -> bool:
         except OSError:
             continue
         now = (st.st_size, st.st_mtime)
-        if _sizes.get(str(zp)) != now:           # first seen, or still growing: look again next time
-            _sizes[str(zp)] = now
+        was, since = _sizes.get(str(zp), (None, 0.0))
+        if was != now:                           # first seen, or still growing: look again next time
+            _sizes[str(zp)] = (now, time.monotonic())
+            continue
+        if not zipfile.is_zipfile(zp) and time.monotonic() - since < COPY_STALL_SEC:
+            if str(zp) not in _partial:
+                _partial.add(str(zp))
+                log(f"packs: {zp.name} isn't complete yet ({st.st_size >> 20} MB so far): waiting for the rest")
             continue
         _sizes.pop(str(zp), None)
+        _partial.discard(str(zp))
         in_inbox = zp.parent == INBOX
         try:
             _unpack(zp, log)

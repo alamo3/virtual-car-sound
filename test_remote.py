@@ -256,6 +256,41 @@ class PackFolder(unittest.TestCase):
             self.assertEqual((packs.stamp(), packs.installed()), ((), {}))
 
 
+class PackCopy(unittest.TestCase):
+    def test_slow_copy(self):
+        """A copy that pauses is waited for, not failed; one that never goes on is, in the end."""
+        import io, zipfile
+        import packs
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("pack.json", json.dumps({"format": 1, "name": "P", "patches": [{"name": "a", "file": "patches/a.json"}]}))
+            z.writestr("patches/a.json", '{"nodes": []}')
+        whole, said, clock = buf.getvalue(), [], [1000.0]
+        with tempfile.TemporaryDirectory() as d, patch("packs.PACKS", Path(d) / "packs"), patch("packs.INBOX", Path(d) / "inbox"), \
+                patch("packs.MOUNTS", ()), patch("packs.time.monotonic", lambda: clock[0]):
+            (Path(d) / "inbox").mkdir()
+            zp = Path(d) / "inbox/p.vcspack.zip"
+
+            def looks(n):
+                done = False
+                for _ in range(n):
+                    clock[0] += 5
+                    done = packs.install_waiting(said.append) or done
+                return done
+            zp.write_bytes(whole[:80])
+            self.assertFalse(looks(60))                      # five minutes without a byte
+            self.assertTrue(zp.exists())
+            self.assertEqual(len(said), 1)                   # said once
+            zp.write_bytes(whole)
+            self.assertTrue(looks(3))
+            self.assertEqual(list(packs.installed()), ["a"])
+            self.assertFalse(zp.exists())
+            zp.write_bytes(whole[:80])
+            looks(125)
+            self.assertTrue(zp.with_name(zp.name + ".failed").exists())
+            self.assertIn("copy it again", said[-1])
+
+
 class Health(unittest.TestCase):
     """The recorder and its report: what they say about a dropped dongle, low voltage and a power cut."""
     FINE = {"power": 0, "usb": {"1-1": "Vgate [0403:6015] = the OBD dongle", "1-2": "DAC [1:2]"},
