@@ -10,6 +10,7 @@
 //   - commands, as text: "sound <name>", "patch <path/to/patch.json>", "knob <name> <value>", "volume <0..1>", "gearshifts <0|1>", "cruisesettle <0|1>",
 //     "testdrive start|stop", "rev <0..1>" (revving in place; "rev off" to stop),
 //     "eq <bass> <mids> <treble>" (dB, -12..12),
+//     "sweep <peak dBFS>|stop" (the speaker test: a rising tone, left then right; only while parked),
 //     "cue update|build|ready|problem" (spoken update status)
 //     "sound v8real" is the V8 whose test drive first plays a real V8's recording, to compare them
 // The speed arrives in whole km/h: it's smoothed, and the lag that adds taken back out with the
@@ -38,6 +39,7 @@
 #include "announcements.h"
 #include "recording.h"
 #include "speedtracker.h"
+#include "sweep.h"
 
 using namespace sc;
 using Clock = std::chrono::steady_clock;
@@ -169,6 +171,7 @@ int main(int argc, char** argv) {
     real.gain = Engine::MIX_IN_GAIN;
     bool realEnded = false;                        // through the engine's EQ and limiter, so the two compare fairly
     engine.mixIn = [&](float* a, float* b, int n) { realEnded = real.mix(a, b, n); };
+    Sweep sweep((int)rate);
     float rev = -1.f, pedalGlide = -1.f;
     // Patches glide parameters across each block and the gearbox smooths torque
     // separately. Let tip-in through quickly, easing off a little more gently.
@@ -243,6 +246,14 @@ int main(int argc, char** argv) {
                 engine.stopTestDrive();
                 if (arg == "start" && !(compare && real.start())) engine.startTestDrive();
             }
+            else if (cmd == "sweep") {
+                char* end = nullptr;
+                const float db = std::strtof(arg.c_str(), &end);
+                if (arg == "stop") sweep.stop();
+                else if (end == arg.c_str() || !std::isfinite(db)) continue;
+                else sweep.start(db);      // moving: stopped below, before it makes a sound
+                lastCmd.erase(cmd);                 // each one is logged, the same level again too
+            }
             else if (cmd == "rev") rev = arg == "off" ? -1.f : std::clamp(std::stof(arg), 0.f, 1.f);
             else { std::fprintf(stderr, "unknown command: %s\n", text.c_str()); continue; }
             if (lastCmd[cmd] != text) { lastCmd[cmd] = text; std::fprintf(stderr, "command: %s\n", text.c_str()); }
@@ -271,10 +282,13 @@ int main(int argc, char** argv) {
         // the comparison is made parked: driving off ends the recording
         if (real.playing() && fresh && in.speedMs > 1.5f) real.stop();
 
+        if (sweep.playing() && fresh && in.speedMs > 0.5f) sweep.stop();
+
         auto t0 = Clock::now();
         engine.render(in, l.data(), r.data(), frames);
         if (realEnded) engine.startTestDrive();      // now ours
         cues.mix(l.data(), r.data(), frames);
+        sweep.mix(l.data(), r.data(), frames);
         for (int i = 0; i < frames; ++i) {
             pcmBuf[2 * i] = (int16_t)std::lround(std::clamp(l[i], -1.f, 1.f) * 32767);
             pcmBuf[2 * i + 1] = (int16_t)std::lround(std::clamp(r[i], -1.f, 1.f) * 32767);
@@ -299,7 +313,7 @@ int main(int argc, char** argv) {
             lastState = Clock::now();
             const Readout& ro = engine.readout();
             std::printf("{\"snd\":\"%s\",\"g\":%d,\"rpm\":%.0f,\"kmh\":%.1f,\"lim\":%d,\"td\":\"%s\",\"ur\":%d,\"cpu\":%.1f,\"live\":%d,\"cs\":%d}\n",
-                        engine.soundInfo().name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, real.playing() ? "real V8 recording" : ro.testDrive ? ro.testDrive : "",
+                        engine.soundInfo().name, ro.gear, ro.rpm, ro.kmh, ro.limiter ? 1 : 0, sweep.playing() ? sweep.stage() : real.playing() ? "real V8 recording" : ro.testDrive ? ro.testDrive : "",
                         underruns, 100.0 * cpuWin / std::max(audioWin, 1e-9), car.fresh() ? 1 : 0, ro.settled ? 1 : 0);
             std::fflush(stdout);
             cpuWin = audioWin = 0;

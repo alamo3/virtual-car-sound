@@ -195,6 +195,41 @@ class Gear(unittest.TestCase):
             self.assertEqual(json.loads(control._status())["sel"], gear or "")
 
 
+class Sweep(unittest.TestCase):
+    def test_command(self):
+        sent = []
+        e = SimpleNamespace(settings=car_data.Settings(), native=SimpleNamespace(command=sent.append))
+        control = ble_control.ControlServer(e, [], lambda s: None)
+        for text in ("sweep -30", "sweep 0", "sweep stop"):
+            control.handle(text)
+        self.assertEqual(sent, ["sweep -30.0", "sweep -6.0", "sweep stop"])      # never at full level
+
+    def test_finds_known_distortion_and_rolloff(self):
+        """A simulated speaker (80 Hz rolloff, 2 % second harmonic left, 3 % third right), started late, on another clock."""
+        import contextlib, io
+        import numpy as np
+        import measure_speakers as m
+        A = 10 ** (-12 / 20)
+        L, R = m.signal(-12).T
+        y = L + 0.04 / A * L ** 2 + R - 0.12 / A ** 2 * R ** 3
+        n = len(y)
+        s = 1j * np.fft.rfftfreq(n, 1 / m.SR) / 80
+        y = np.fft.irfft(np.fft.rfft(y) * s * s / (s * s + 1.414 * s + 1), n) * 0.3
+        y = np.interp(np.arange(0, n - 1, 1.00005), np.arange(n), y)              # 50 ppm between the two clocks
+        y = np.concatenate([np.zeros(77777), y, np.zeros(30000)])
+        y += np.random.default_rng(1).normal(0, 3e-4, len(y))
+        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+            m.write(d + "/a.wav", np.stack([y, y * 0], 1))
+            got = m.analyse(d + "/a.wav", 1)
+            m.write(d + "/b.wav", np.random.default_rng(2).normal(0, 0.01, (n, 2)))
+            self.assertIsNone(m.analyse(d + "/b.wav", 1))                         # only noise: says so
+        at = lambda side, key, hz: got[side][key][m.BANDS.index(hz)]
+        for side, percent in (("left", 2.0), ("right", 3.3)):
+            self.assertAlmostEqual(at(side, "db", 80) - at(side, "db", 1000), -3, delta=0.6)
+            self.assertAlmostEqual(at(side, "db", 40) - at(side, "db", 1000), -12.3, delta=0.6)
+            self.assertAlmostEqual(at(side, "distortion", 1000), percent, delta=0.3)
+
+
 class Power(unittest.TestCase):
     """restart / reboot, with systemctl, sudo and kill replaced: nothing here is really restarted."""
 

@@ -19,6 +19,7 @@ scans for the service, connects and talks over three characteristics:
                                    then "#end")
              status                send the status now
              testdrive start|stop  with --native-sound: a scripted drive (0-100-0 km/h)
+             sweep <dBFS>|stop     with --native-sound: the speaker test (measure_speakers.py)
              gearshifts 0|1        with --native-sound: the native engine's gearbox
              rev <0..1>|off        with --native-sound: rev in place (the app's Rev slider)
            (with --native-sound, "voice" picks one of the native sounds: V8, Hypercar,
@@ -321,6 +322,12 @@ class ControlServer:
             if native is None:
                 return "no test drive: the Pi isn't playing the sound"
             native.command(f"testdrive {'stop' if arg.strip() == 'stop' else 'start'}")
+            return "ok"
+        if cmd == "sweep":
+            native = getattr(self.engine, "native", None)
+            if native is None:
+                return "no sweep: the Pi isn't playing the sound"
+            native.command("sweep stop" if arg.strip() == "stop" else f"sweep {max(-48.0, min(-6.0, float(arg))):.1f}")
             return "ok"
         if cmd in ("gearshifts", "rev"):
             native = getattr(self.engine, "native", None)

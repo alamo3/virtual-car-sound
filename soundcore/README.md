@@ -17,6 +17,7 @@ checked against it (within 0.2 dB(A) over the standard test drive); the Kotlin c
 | `patches/` | the patches (every one is played through by `sc_tests`) |
 | `src/engine.*` | the one entry point: car inputs in, stereo out, per block (plus hill effort, the test drive, the output stage) |
 | `tools/player.cpp` | `sc_player`: the engine to an ALSA device, fed over a local socket |
+| `tools/sweep.h` | the player's speaker test: a rising tone for a measurement mic (`measure_speakers.py`) |
 | `tools/render.cpp` | `sc_render`: a drive to WAV, with levels and speed |
 | `tools/loops_from_drive.py` | loops for the `loops` node cut from a recording of a car being driven: follows the revs, sorts on / off the throttle, flattens the sweeps into loops every 500 rpm, writes a patch (`--help`) |
 | `tools/import_loop_set.py` | a game's engine loop sets into a patch: by ear from the sets alone, or (`--car`, with the sets' settings files) the way the game puts them together (`--help`) |
