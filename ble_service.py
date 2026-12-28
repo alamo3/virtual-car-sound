@@ -28,6 +28,7 @@ import time
 from pathlib import Path
 
 import ble_control as bc
+import health
 
 HERE = Path(__file__).resolve().parent
 ENGINE_UNIT = bc.ENGINE_UNIT
@@ -35,6 +36,8 @@ BLE_UNIT = "virtual-car-sound-ble"
 STATUS_FRESH_SEC = 3.0          # the engine's status counts as live this long
 LOG_BACKLOG = 300               # journal lines kept for a phone that connects later
 LOG_REPLAY = 120                # ...and how many "logs" sends
+LOG_ROUTINE = 20                # of the lines that come every few seconds, only this many: the rest is what happened
+LOG_READ = 1500                 # journal lines read when this starts
 LOG_LINE_MAX = 180              # bytes per notification (fits any MTU the app negotiates)
 LOG_PER_TICK = 4                # journal lines sent per 4 ms tick, at most
 RELOAD_CHECK_SEC = 30.0
@@ -69,7 +72,7 @@ class BleService(bc.ControlServer):
         self.pending_log: collections.deque[bytes] = collections.deque(maxlen=LOG_BACKLOG)
         self._svc = "unknown"
         self._svc_at = 0.0
-        self._sources = {p: p.stat().st_mtime for p in (HERE / "ble_service.py", HERE / "ble_control.py")}
+        self._sources = {p: p.stat().st_mtime for p in (HERE / "ble_service.py", HERE / "ble_control.py", HERE / "health.py")}
         self._reload_at = time.monotonic()
         self.reload = False
 
@@ -159,7 +162,7 @@ class BleService(bc.ControlServer):
 
     # --- the journal ----------------------------------------------------------------------
     def follow_journal(self):
-        cmd = ["journalctl", "-u", ENGINE_UNIT, "-u", BLE_UNIT, "-f", "-n", str(LOG_REPLAY),
+        cmd = ["journalctl", "-u", ENGINE_UNIT, "-u", BLE_UNIT, "-u", health.HEALTH, "-f", "-n", str(LOG_READ),
                "-o", "short-iso", "--no-hostname"]
         while not self._stop.is_set():
             try:
@@ -176,6 +179,10 @@ class BleService(bc.ControlServer):
     def _add_log(self, line: str):
         if not line:
             return
+        if health.routine(line):
+            old = [i for i, seen in enumerate(self.backlog) if health.routine(seen)]
+            if len(old) >= LOG_ROUTINE:
+                del self.backlog[old[0]]
         self.backlog.append(line)
         self.pending_log.append(line.encode("utf-8")[:LOG_LINE_MAX])
 

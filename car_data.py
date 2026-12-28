@@ -161,6 +161,7 @@ class CarLink:
         self.reader = None
         self.elm = None
         self.state = "connecting"
+        self.problem = ""        # why not, in a few words
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, name="car-link", daemon=True)
 
@@ -210,10 +211,10 @@ class CarLink:
             if self.reader is None:
                 try:
                     self._connect()
-                    self.state, last_err = "connected", None
+                    self.state, self.problem, last_err = "connected", "", None
                     seen = time.monotonic()
                 except Exception as e:      # no adapter yet, permissions, car asleep...
-                    self.state = "connecting"
+                    self.state, self.problem = "connecting", (str(e).splitlines() or [repr(e)])[0][:90]
                     if str(e) != last_err:  # log each distinct problem once
                         self.log(f"car: {e}; retrying every {self.RETRY_SEC:.0f} s")
                         last_err = str(e)
@@ -342,7 +343,8 @@ def car_summary(self):
         return None
     r = self.link.reader
     if r is None:
-        return f"car: {self.link.state}"
+        why = getattr(self.link, "problem", "")
+        return f"car: {self.link.state}" + (f" ({why})" if why else "")
     if r.fresh:
         amps = "?" if r.battery_current is None else f"{r.battery_current:+.0f}"
         rpm_s = "?" if r.motor_rpm_signed is None else f"{r.motor_rpm_signed:+.0f}"

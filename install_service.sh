@@ -17,6 +17,7 @@
 #   ./install_service.sh status          is it running?
 #   ./install_service.sh boot            show boot timing and audio startup milestones
 #   ./install_service.sh test            build and run the sound engine's tests on this Pi (slow; optional)
+#   ./install_service.sh report          what happened the last few times it ran (after a problem in the car)
 #   ./install_service.sh logs            follow its log (Ctrl+C to stop following)
 #
 # What install does:
@@ -24,6 +25,7 @@
 #   - adds the user to the bluetooth / audio / dialout groups (phone app, speaker, OBD)
 #   - switches Bluetooth on at boot
 #   - lets that user reboot the Pi without a password (the desktop remote's button)
+#   - keeps the logs on the SD card (at most 100 MB), and records power, USB and restarts (health.py)
 #   - writes /etc/default/virtual-car-sound with the start options (edit to change them)
 #   - writes /etc/systemd/system/virtual-car-sound.service, enables and starts it
 # Native and data-only use local files at start and update in the background.
@@ -40,6 +42,10 @@ UNIT=/etc/systemd/system/$NAME.service
 # engine restarts or updates, relays the engine's data and streams its log to the app
 BLE_NAME=$NAME-ble
 BLE_UNIT=/etc/systemd/system/$BLE_NAME.service
+# what the Pi was doing (health.py): power, USB, restarts; and the journal kept over a power cut
+HEALTH_NAME=$NAME-health
+HEALTH_UNIT=/etc/systemd/system/$HEALTH_NAME.service
+JOURNAL_CONF=/etc/systemd/journald.conf.d/90-$NAME.conf
 SUDO_RULE=/etc/sudoers.d/$NAME
 HW_WATCHDOG=/etc/systemd/system.conf.d/90-$NAME-watchdog.conf
 DEFAULTS=/etc/default/$NAME
@@ -236,7 +242,41 @@ WantedBy=multi-user.target
 EOF
     echo "-- wrote $BLE_UNIT"
 
+    cat > "$HEALTH_UNIT" <<EOF
+[Unit]
+Description=Virtual car sound: records power, USB and restarts, to explain a problem afterwards
+StartLimitIntervalSec=0
+
+[Service]
+User=$RUN_USER
+# video: to ask the firmware about the voltage
+SupplementaryGroups=$(getent group video >/dev/null && echo video)
+WorkingDirectory=$DIR
+Environment=PYTHONUNBUFFERED=1
+ExecStart=$(command -v python3) $DIR/health.py watch
+Restart=always
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    echo "-- wrote $HEALTH_UNIT"
+
+    # Raspberry Pi OS may keep the journal in memory only: gone at every power-off. On the card instead,
+    # written every 30 s (the car cuts the power without warning), and never more than 100 MB
+    mkdir -p "$(dirname "$JOURNAL_CONF")"
+    printf '%s\n' "# written by $NAME's install_service.sh: keep the logs over a power cut" \
+        "[Journal]" "Storage=persistent" "SystemMaxUse=100M" "SyncIntervalSec=30s" > "$JOURNAL_CONF"
+    if systemctl restart systemd-journald && journalctl --flush; then
+        echo "-- logs are kept on the SD card (see them with: $0 report)"
+    else
+        echo "   (couldn't switch the logs to the SD card now; it will be tried at the next start)"
+    fi
+
     systemctl daemon-reload
+    systemctl enable "$HEALTH_NAME" >/dev/null
+    systemctl restart "$HEALTH_NAME"
     systemctl enable "$BLE_NAME" >/dev/null
     systemctl restart "$BLE_NAME"
     systemctl enable "$NAME" >/dev/null
@@ -246,6 +286,7 @@ EOF
     echo
     echo "Installed. It starts at every boot. Useful commands:"
     echo "  $0 logs                     follow the log"
+    echo "  $0 report                   what happened the last few times it ran"
     echo "  sudo systemctl restart $NAME   restart after changing $DEFAULTS"
     echo "  sudo $0 uninstall          remove it"
 }
@@ -266,7 +307,9 @@ uninstall() {
     need_root uninstall
     systemctl disable --now "$NAME" 2>/dev/null || true
     systemctl disable --now "$BLE_NAME" 2>/dev/null || true
-    rm -f "$UNIT" "$BLE_UNIT" "$USB_RULE" "$SUDO_RULE"
+    systemctl disable --now "$HEALTH_NAME" 2>/dev/null || true
+    if [ -f "$JOURNAL_CONF" ]; then rm -f "$JOURNAL_CONF"; systemctl restart systemd-journald || true; fi
+    rm -f "$UNIT" "$BLE_UNIT" "$HEALTH_UNIT" "$USB_RULE" "$SUDO_RULE"
     if [ -f "$HW_WATCHDOG" ]; then rm -f "$HW_WATCHDOG"; systemctl daemon-reexec; fi
     systemctl daemon-reload
     echo "Removed the $NAME and $BLE_NAME services (kept $DEFAULTS and the project files)."
@@ -293,6 +336,9 @@ case "$CMD" in
         journalctl -b -u "$NAME" -o short-monotonic --no-pager | grep -E 'Starting |Started |update:|starting car link|native sound: starting|player: audio:|car: adapter|first live|retrying|restarting|failed|Failed' || true
         ;;
     test) run_tests ;;
+    report)
+        if [ "$(id -u)" -ne 0 ] && ! id -nG | grep -qwE 'adm|systemd-journal'; then echo "(run it with sudo to see everything)"; fi
+        python3 "$DIR/health.py" report ;;
     logs) journalctl -u "$NAME" -f -n 50 ;;
-    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|logs|boot|test]" >&2; exit 2 ;;
+    *) echo "usage: sudo $0 [install] [--data-only|--native-sound|--with-sound] | sudo $0 uninstall | $0 [status|report|logs|boot|test]" >&2; exit 2 ;;
 esac

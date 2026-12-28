@@ -112,6 +112,7 @@ def _unpack(zip_path: Path, log) -> str:
         except (KeyError, ValueError, UnicodeDecodeError):
             raise ValueError("pack.json isn't one this version understands")
         tmp = PACKS / f".{name}.unpacking"
+        log(f"packs: unpacking {zip_path.name} ({total >> 20} MB): a big one takes minutes; keep the Pi on")
         shutil.rmtree(tmp, ignore_errors=True)
         try:
             z.extractall(tmp)

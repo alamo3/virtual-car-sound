@@ -230,6 +230,56 @@ class Sweep(unittest.TestCase):
             self.assertAlmostEqual(at(side, "distortion", 1000), percent, delta=0.3)
 
 
+class Health(unittest.TestCase):
+    """The recorder and its report: what they say about a dropped dongle, low voltage and a power cut."""
+    FINE = {"power": 0, "usb": {"1-1": "Vgate [0403:6015] = the OBD dongle", "1-2": "DAC [1:2]"},
+            "services": {"virtual-car-sound": "active/running, 0 restarts"}, "bluetooth": True, "temp": 50.0}
+
+    def test_changes(self):
+        import health
+        said = "\n".join(health.changes(None, self.FINE))
+        for part in ("power: fine", "the OBD dongle", "Bluetooth radio: there", "active/running"):
+            self.assertIn(part, said)
+        self.assertEqual(health.changes(self.FINE, self.FINE), [])
+        bad = dict(self.FINE, power=0x50005, usb={"1-2": "DAC [1:2]"}, bluetooth=False, temp=82.0)
+        said = "\n".join(health.changes(self.FINE, bad))
+        for part in ("LOW VOLTAGE now", "slowed down now", "GONE from port 1-1: Vgate", "MISSING", "HOT"):
+            self.assertIn(part, said)
+        self.assertIn("no OBD dongle at the start", "\n".join(health.changes(None, bad)))
+        self.assertEqual(health.describe(None), "power: unknown")
+
+    def test_report(self):
+        import contextlib, io
+        import health
+        old, new = "a" * 32, "b" * 32
+        told = {(old, "-u"): [(9, 0, "health: power: LOW VOLTAGE now (0x50005)"), (10, 0, "car: no OBD adapter found; retrying every 2 s"),
+                              (11, 0, "health: alive, up 0 min, 50 C, power: fine (0x0)"), (700, 0, "car: x"), (701, 0, "car: x")],
+                (old, "-k"): [(8, 0, "hwmon hwmon1: Undervoltage detected!")], (old, "-n"): [(720, 0, "whatever")],
+                (new, "-u"): [(5, 0, "player: first live car data on V8")], (new, "-n"): [(60, 0, "x")]}
+        out = io.StringIO()
+        with patch("health.entries", lambda boot, *m: iter(told.get((boot, m[0]), []))), contextlib.redirect_stdout(out), \
+                patch("health._run", return_value=f"IDX BOOT ID\n -1 {old} Sun\n  0 {new} Mon"):
+            health.report()
+        first, second = out.getvalue().split("=== start 0")
+        for part in ("start -1: ran 12 min", "ENDED SUDDENLY", "NEVER ARRIVED", "low-voltage warnings: 1", "no OBD adapter", "car: x  (x2)"):
+            self.assertIn(part, first)
+        self.assertNotIn("alive", first)
+        self.assertIn("still running", second)
+        self.assertIn("car data: yes", second)
+
+    def test_log_replay_keeps_what_happened(self):
+        import ble_service
+        with tempfile.TemporaryDirectory() as d, patch("ble_control.BLE_SOCKET", d + "/ble"):
+            svc = ble_service.BleService()
+            svc._add_log("12:00:00 car: no OBD adapter found; retrying every 2 s")
+            for i in range(5000):
+                svc._add_log(f"12:00:01 player: V8 |   0 km/h pedal   0 % | gear 1   {i} rpm | car no data | 1 underruns")
+            self.assertIn("no OBD adapter", svc.backlog[0])
+            self.assertEqual(len(svc.backlog), 1 + ble_service.LOG_ROUTINE)
+            self.assertIn("4999 rpm", svc.backlog[-1])
+            svc._in.close(), svc._out.close()
+
+
 class Power(unittest.TestCase):
     """restart / reboot, with systemctl, sudo and kill replaced: nothing here is really restarted."""
 
