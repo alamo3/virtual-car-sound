@@ -124,6 +124,7 @@ def _unpack(zip_path: Path, log) -> str:
     if good == 0:
         shutil.rmtree(tmp, ignore_errors=True)
         raise ValueError("none of its patches can play: " + "; ".join(bad[:3]))
+    os.sync()                       # onto the card before the zip goes: a power cut now must not leave empty files
     dest = PACKS / name
     old = PACKS / f".{name}.old"
     shutil.rmtree(old, ignore_errors=True)

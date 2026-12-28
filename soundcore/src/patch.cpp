@@ -3,6 +3,8 @@
 // glided across it sample by sample (filters re-tune every 32 samples), so sweeps don't zipper.
 #include "patch.h"
 
+#include <cerrno>
+#include <cstring>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -1908,7 +1910,7 @@ std::unique_ptr<PatchVoice> compilePatch(const std::string& text, int sr, const 
 
 std::unique_ptr<PatchVoice> loadPatch(const std::string& path, int sr, std::string* err) {
     std::ifstream f(path);
-    if (!f) { if (err) *err = "can't open " + path; return nullptr; }
+    if (!f) { if (err) *err = "can't open " + path + ": " + std::strerror(errno); return nullptr; }
     std::stringstream ss;
     ss << f.rdbuf();
     size_t slash = path.find_last_of('/');
