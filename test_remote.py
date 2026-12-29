@@ -291,6 +291,35 @@ class PackCopy(unittest.TestCase):
             self.assertIn("copy it again", said[-1])
 
 
+class WhyNoData(unittest.TestCase):
+    def test_reasons(self):
+        off = lambda problem: SimpleNamespace(reader=None, problem=problem)
+        silent = SimpleNamespace(reader=SimpleNamespace(fresh=False), problem="")
+        live = SimpleNamespace(reader=SimpleNamespace(fresh=True), problem="")
+        why = car_data.why_no_data
+        self.assertEqual((why(None), why(live)), ("", ""))
+        self.assertIn("not found", why(off("no OBD adapter found (see: python obd.py scan)")))
+        self.assertIn("won't open", why(off("could not open /dev/ttyUSB0: busy")))
+        self.assertIn("allowed", why(off("/dev/ttyUSB0 is not readable by this user. Pick one:")))
+        self.assertIn("isn't answering", why(silent))
+        self.assertLessEqual(len(why(off("x" * 300))), 70)
+
+    def test_in_the_status(self):
+        """The reason goes out while there's no data, and the longest status still fits a notification."""
+        link = SimpleNamespace(reader=None, problem="y" * 90, state="connecting")
+        engine = car_data.DataEngine(car_data.Settings(), link)
+        engine.message = "m" * 90
+        state = {"g": 7, "rpm": 7000, "kmh": 100.5, "lim": 1, "td": "hard to 100 km/h", "ur": 1000, "cpu": 100.0, "live": 0, "cs": 1}
+        engine.native = SimpleNamespace(status=lambda: state)
+        engine.settings.native_sound = "Dodge Charger R/T 1969 from inside"
+        control = ble_control.ControlServer(engine, [], lambda s: None)
+        sent = control._status()
+        self.assertEqual(json.loads(sent)["why"], ("OBD dongle: " + "y" * 90)[:70])
+        self.assertLessEqual(len(sent) + len(',"svc":"running"'), 512)
+        engine.fresh = True
+        self.assertNotIn("why", json.loads(control._status()))
+
+
 class Health(unittest.TestCase):
     """The recorder and its report: what they say about a dropped dongle, low voltage and a power cut."""
     FINE = {"power": 0, "usb": {"1-1": "Vgate [0403:6015] = the OBD dongle", "1-2": "DAC [1:2]"},

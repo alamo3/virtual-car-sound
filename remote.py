@@ -840,7 +840,7 @@ class App:
             if "eq" not in nat:
                 msg = msg or "The Pi's software is older than this app: the EQ and car queries need it updated."
             parts = [f"{nat.get('kmh', st.get('kmh', 0)):5.1f} km/h", f"gear {nat.get('g', '-')}", f"{nat.get('rpm', 0):5.0f} rpm",
-                     "car live" if st.get("car") else "no car data"]
+                     "car live" if st.get("car") else "no car data" + (f" ({st['why']})" if st.get("why") else "")]
             if st.get("sel"):
                 parts.insert(1, f"in {st['sel']}")
             if nat.get("td"):

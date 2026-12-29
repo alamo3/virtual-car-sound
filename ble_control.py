@@ -26,7 +26,7 @@ scans for the service, connects and talks over three characteristics:
            Turbofan, Warp bubble)
   STATUS   read + notify, JSON, about once a second:
              {"v": voice, "vol": volume, "kmh": speed, "info": engine line,
-              "car": data fresh?, "sel": the car's selector, P R N D or "", "fx": .., "vg": .., "cq": .., "ih": ..,
+              "car": data fresh?, "why": why not (left out when it is), "sel": the car's selector, P R N D or "", "fx": .., "vg": .., "cq": .., "ih": ..,
               "msg": last problem, e.g. a voice that failed to load ("" when all is well),
               with --native-sound also "nat": {"eq": [bass, mids, treble], "gears": gearbox on, "g": gear, "rpm", "kmh",
               "lim": limiter, "td": test drive stage or "", "ur": underruns, "cpu": %,
@@ -407,7 +407,13 @@ class ControlServer:
               "info": info[:60], "car": bool(e.fresh), "sel": getattr(getattr(e, "reader", None), "gear", None) or "", "fx": s.effects,
               "vg": s.virtual_gears, "cq": s.cruise_quiet, "ih": round(s.idle_hum, 2),
               "msg": (self._notice() or getattr(e, "message", "") or "")[:90]}
+        if not e.fresh and getattr(e, "link", None) is not None:
+            from car_data import why_no_data
+            why = why_no_data(e.link)
+            if why:
+                st["why"] = why
         if native is not None:
+            st["info"] = ""                      # the player's state is in "nat"; one notification holds 512 bytes
             nat = {"eq": [round(getattr(s, k), 1) for k in EQ_KEYS], "gears": bool(s.native_gears), "real": s.realism,
                    "mix": [round(100 * getattr(s, k)) for k in MIX_KEYS]}
             p = native.status()

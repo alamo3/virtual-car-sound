@@ -337,6 +337,24 @@ def load_settings(settings, path=None, log=print, voices=None):
     return settings
 
 
+def why_no_data(link) -> str:
+    """Why there's no car data, in a few words for the apps; "" when there is (or in desk mode)."""
+    if link is None or (link.reader is not None and link.reader.fresh):
+        return ""
+    problem = getattr(link, "problem", "")
+    if link.reader is not None:
+        return "The OBD dongle works, but the car isn't answering. Is the car on?"
+    if not problem:
+        return "Connecting to the OBD dongle"
+    if "no OBD adapter" in problem:
+        return "OBD dongle not found on the Pi's USB"
+    if "not readable" in problem:
+        return "The Pi isn't allowed to use the OBD dongle"
+    if "could not open" in problem:
+        return "The OBD dongle is there, but won't open"
+    return f"OBD dongle: {problem}"[:70]
+
+
 def car_summary(self):
     """One line about the car link, or None in desk mode."""
     if not self.link:
