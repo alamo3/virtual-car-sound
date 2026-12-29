@@ -4,7 +4,7 @@
  "redline": 7600,
  "engine": true,
  "gears": true,
- "trim": 2.7994,
+ "trim": 2.6428,
  "clip": 1.3,
  "highpass": 25,
  "controls": [
@@ -1367,10 +1367,49 @@
    "comment": "what the speakers can't play"
   },
   {
+   "id": "lowFelt",
+   "type": "filter",
+   "mode": "peak",
+   "in": "lowFloor",
+   "freq": 50,
+   "q": 0.7,
+   "gain": {
+    "mul": [
+     {
+      "src": "rumble"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.02,
+        6
+       ],
+       [
+        0.14,
+        9
+       ],
+       [
+        0.4,
+        8
+       ],
+       [
+        1,
+        3.5
+       ]
+      ],
+      "smooth": 0.3
+     },
+     1
+    ]
+   },
+   "comment": "more of what shakes the seat"
+  },
+  {
    "id": "lowOpen",
    "type": "filter",
    "mode": "highshelf",
-   "in": "lowFloor",
+   "in": "lowFelt",
    "freq": 550,
    "q": 0.6,
    "gain": "opening"

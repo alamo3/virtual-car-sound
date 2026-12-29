@@ -28,6 +28,9 @@ LOW = (32.0, 75.0)              # Hz: what's felt
 LAYERS = ("loops", "sweep")
 MAX_LIFT = 24.0                 # dB on the shelf, before the deep one
 DEEP_DB = 6.0
+# and this much more by load, where it is felt and the speakers (to ~40 Hz in the car) still play it:
+# most in everyday driving; floored, the low end is already near what they play cleanly
+FELT_HZ, FELT = 50, [[0.02, 6], [0.14, 9], [0.4, 8], [1, 3.5]]
 CRUISE = 1.0                    # of the lift, on a light throttle
 # how much of the muffling is left as the pedal goes down: working hard, an engine gets through the bodywork
 OPEN = [[0.14, 1], [0.4, 0.55], [1, 0.15]]
@@ -73,7 +76,9 @@ def build(patch, points, lifts, trim, cruise=CRUISE, body=1.0):
                  "gain": {"mul": ["lift", round(DEEP_DB / full, 3)]}, "comment": "the part that's felt"},
                 {"id": name + "Floor", "type": "filter", "mode": "highpass", "in": name + "Deep", "freq": 30,
                  "comment": "what the speakers can't play"},
-                {"id": name + "Open", "type": "filter", "mode": "highshelf", "in": name + "Floor", "freq": 550, "q": 0.6, "gain": "opening"}]
+                {"id": name + "Felt", "type": "filter", "mode": "peak", "in": name + "Floor", "freq": FELT_HZ, "q": 0.7,
+                 "gain": {"mul": [{"src": "rumble"}, {"src": "load", "curve": FELT, "smooth": 0.3}]}, "comment": "more of what shakes the seat"},
+                {"id": name + "Open", "type": "filter", "mode": "highshelf", "in": name + "Felt", "freq": 550, "q": 0.6, "gain": "opening"}]
     new = [{"id": "body1", "type": "filter", "mode": "highshelf", "in": outside, "freq": 450, "q": 0.6, "gain": muffle(-9),
             "comment": "what the car's body keeps out: more, the higher it is"},
            {"id": "body2", "type": "filter", "mode": "highshelf", "in": "body1", "freq": 1800, "q": 0.6, "gain": muffle(-10)},
@@ -143,8 +148,12 @@ class Car:
                             "-f", "null", "-"], capture_output=True, text=True)
         return float(re.findall(r"I:\s*([-\d.]+) LUFS", r.stderr)[-1])
 
-    def write(self, lifts, trim):
-        self.out.write_text(json.dumps(build(self.patch, self.points, lifts, trim, self.cruise, self.body), indent=1) + "\n")
+    def write(self, lifts, trim, felt=False):
+        d = build(self.patch, self.points, lifts, trim, self.cruise, self.body)
+        for n in d["nodes"]:
+            if n["id"].endswith("Felt"):
+                n["gain"] = {"mul": [*n["gain"]["mul"], self.felt]} if felt and self.felt else 0
+        self.out.write_text(json.dumps(d, indent=1) + "\n")
 
     def pull_over_cruise(self, patch_file):
         """dB: a hard pull over a steady cruise, in the standard drive. Rumble that fills in the cruise drones."""
@@ -154,12 +163,13 @@ class Car:
         return level(19, 24) - level(12, 16)
 
     def make(self):
-        for self.cruise, less, self.body in ((CRUISE, 0, 1), (0.6, 0, 1), (0.3, 0, 1), (0.3, 3, 1), (0.3, 3, 0.6), (0.1, 6, 0.4)):
+        for self.felt, self.cruise, less, self.body in ((1, CRUISE, 0, 1), (0.6, CRUISE, 0, 1), (0.3, CRUISE, 0, 1), (0.3, 0.6, 0, 1),
+                                                        (0, 0.3, 0, 1), (0, 0.3, 3, 1), (0, 0.3, 3, 0.6), (0, 0.1, 6, 0.4)):
             line = self.fit(self.want - less)
             over = self.pull_over_cruise(self.out)
             if over >= 2.5:
                 break
-        return f"{line} | pull over cruise {over:.1f} dB (cruise lift x{self.cruise}, share -{less}, body x{self.body})"
+        return f"{line} | pull over cruise {over:.1f} dB (extra x{self.felt}, cruise lift x{self.cruise}, share -{less}, body x{self.body})"
 
     def fit(self, want):
         trim = self.patch["trim"]
@@ -175,9 +185,9 @@ class Car:
         lifts = np.minimum(smooth, cap)
         target = self.loudness(self.path)
         for _ in range(2):
-            self.write(lifts, trim)
+            self.write(lifts, trim, True)
             trim *= 10 ** ((target - self.loudness(self.out)) / 20)
-        self.write(lifts, trim)
+        self.write(lifts, trim, True)
         after = self.shares(self.out)
         show = lambda v: ["-" if np.isnan(x) else round(float(x)) for x in v]
         return (f"{self.key:12} want {want:.0f} | at {self.points} | before {show(before)} "

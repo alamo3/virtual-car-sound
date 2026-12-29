@@ -4,7 +4,7 @@
  "redline": 21100,
  "engine": false,
  "gears": false,
- "trim": 16.1853,
+ "trim": 14.9321,
  "clip": 1.3,
  "highpass": 25,
  "controls": [
@@ -1002,10 +1002,49 @@
    "comment": "what the speakers can't play"
   },
   {
+   "id": "lowFelt",
+   "type": "filter",
+   "mode": "peak",
+   "in": "lowFloor",
+   "freq": 50,
+   "q": 0.7,
+   "gain": {
+    "mul": [
+     {
+      "src": "rumble"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.02,
+        6
+       ],
+       [
+        0.14,
+        9
+       ],
+       [
+        0.4,
+        8
+       ],
+       [
+        1,
+        3.5
+       ]
+      ],
+      "smooth": 0.3
+     },
+     1
+    ]
+   },
+   "comment": "more of what shakes the seat"
+  },
+  {
    "id": "lowOpen",
    "type": "filter",
    "mode": "highshelf",
-   "in": "lowFloor",
+   "in": "lowFelt",
    "freq": 550,
    "q": 0.6,
    "gain": "opening"
@@ -1046,10 +1085,49 @@
    "comment": "what the speakers can't play"
   },
   {
+   "id": "lowLFelt",
+   "type": "filter",
+   "mode": "peak",
+   "in": "lowLFloor",
+   "freq": 50,
+   "q": 0.7,
+   "gain": {
+    "mul": [
+     {
+      "src": "rumble"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.02,
+        6
+       ],
+       [
+        0.14,
+        9
+       ],
+       [
+        0.4,
+        8
+       ],
+       [
+        1,
+        3.5
+       ]
+      ],
+      "smooth": 0.3
+     },
+     1
+    ]
+   },
+   "comment": "more of what shakes the seat"
+  },
+  {
    "id": "lowLOpen",
    "type": "filter",
    "mode": "highshelf",
-   "in": "lowLFloor",
+   "in": "lowLFelt",
    "freq": 550,
    "q": 0.6,
    "gain": "opening"
@@ -1090,10 +1168,49 @@
    "comment": "what the speakers can't play"
   },
   {
+   "id": "lowRFelt",
+   "type": "filter",
+   "mode": "peak",
+   "in": "lowRFloor",
+   "freq": 50,
+   "q": 0.7,
+   "gain": {
+    "mul": [
+     {
+      "src": "rumble"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.02,
+        6
+       ],
+       [
+        0.14,
+        9
+       ],
+       [
+        0.4,
+        8
+       ],
+       [
+        1,
+        3.5
+       ]
+      ],
+      "smooth": 0.3
+     },
+     1
+    ]
+   },
+   "comment": "more of what shakes the seat"
+  },
+  {
    "id": "lowROpen",
    "type": "filter",
    "mode": "highshelf",
-   "in": "lowRFloor",
+   "in": "lowRFelt",
    "freq": 550,
    "q": 0.6,
    "gain": "opening"
