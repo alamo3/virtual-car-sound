@@ -132,7 +132,7 @@ private:
     bool lastRev_ = false;
     bool haveLast_ = false;
     SoundInfo patchInfo_{};
-    DriveMix mix_{0,0,0,0,0,0,0};
+    DriveMix mix_{0,0,0,0,0,0,0,0};
     DriveResponse response_;
     float pressFrom_ = 0, lastPressPedal_ = 0;   // the pedal a press is measured from
     CabinMix cabin_;

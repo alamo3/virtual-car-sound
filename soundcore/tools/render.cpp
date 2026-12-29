@@ -2,6 +2,7 @@
 // reports its levels and how much faster than real time it ran.
 //
 //   sc_render <v8|hypercar|turbofan|warp|patch.json> out.wav [effects_dir] [--testdrive] [--realism|--calibrate] [--eq bass,mids,treble] [--knob name=value ...]
+//             [--hold rpm:1500,2500 | --hold kmh:20,60] [--pedal 0..1]   steady instead of a drive: 2 s of each, after 1 s to settle
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -34,12 +35,22 @@ int main(int argc, char** argv) {
     float eq[3] = {};
     bool testDrive = false, realism = false, calibrate = false;
     std::vector<std::pair<std::string, float>> knobs;
+    std::vector<float> holds;
+    bool holdSpeed = false;
+    float holdPedal = 0.6f;
     for (int i = 3; i < argc; ++i) {
         if (std::strcmp(argv[i], "--testdrive") == 0) testDrive = true;
         else if (std::strcmp(argv[i], "--realism") == 0) realism = true;
         else if (std::strcmp(argv[i], "--calibrate") == 0) calibrate = true;
         else if (std::strcmp(argv[i], "--eq") == 0 && i + 1 < argc) {
             if (std::sscanf(argv[++i], "%f,%f,%f", &eq[0], &eq[1], &eq[2]) != 3) { std::fprintf(stderr, "--eq bass,mids,treble (dB)\n"); return 2; }
+        }
+        else if (std::strcmp(argv[i], "--pedal") == 0 && i + 1 < argc) holdPedal = std::stof(argv[++i]);
+        else if (std::strcmp(argv[i], "--hold") == 0 && i + 1 < argc) {
+            std::string v = argv[++i];
+            holdSpeed = v.rfind("kmh:", 0) == 0;
+            if (!holdSpeed && v.rfind("rpm:", 0) != 0) { std::fprintf(stderr, "--hold rpm:1500,2500 or kmh:20,60\n"); return 2; }
+            for (size_t at = 3; at != std::string::npos; at = v.find(',', at + 1)) holds.push_back(std::stof(v.substr(at + 1)));
         }
         else if (std::strcmp(argv[i], "--knob") == 0 && i + 1 < argc) {
             std::string kv = argv[++i];
@@ -65,15 +76,25 @@ int main(int argc, char** argv) {
     e.setEq(eq[0], eq[1], eq[2]);
     if (testDrive) e.startTestDrive();
     DriveSim sim;
-    const float dt = (float)frames / sr, seconds = testDrive ? 30.f : 52.f;
+    const float dt = (float)frames / sr, seconds = !holds.empty() ? 3.f * holds.size() : testDrive ? 30.f : 52.f;
+    if (!holds.empty()) { e.skipChime(); e.setCruiseSettle(false); }
     std::vector<float> out;
     std::vector<float> l(frames), r(frames);
     double cpu = 0;
     for (float t = 0; t < seconds; t += dt) {
         Inputs in = sim.step(t, dt);
+        const size_t held = size_t(t / 3.f);
+        if (!holds.empty()) {
+            if (held >= holds.size()) break;
+            in = Inputs{};
+            in.hasPedal = true;
+            in.pedal = holdPedal;
+            if (holdSpeed) in.speedMs = holds[held] / 3.6f; else in.holdRpm = holds[held];
+        }
         auto t0 = std::chrono::steady_clock::now();
         e.render(in, l.data(), r.data(), frames);
         cpu += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        if (!holds.empty() && t - 3.f * held < 1.f) continue;
         for (int i = 0; i < frames; ++i) { out.push_back(l[i]); out.push_back(r[i]); }
         if (testDrive && !e.testDriving() && t > 2) break;
     }

@@ -35,6 +35,7 @@ public:
     static constexpr float GEAR1_TOP_KMH = 62.f;
     static constexpr float MIN_GEAR_SEC = 0.5f;
     static constexpr float FAST_OFF_HOLD_SEC = 2.5f;
+    static constexpr float LIFT_HOLD_SEC = 1.5f;
     static constexpr float KICKDOWN_JUMP = 0.125f;
     static constexpr float BRAKE_DECEL = 2.5f;
     static constexpr float CLUTCH_CLOSE_SEC = 1.2f;

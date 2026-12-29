@@ -63,6 +63,9 @@ EngineState Dct::step(float dt, float kmh, float pedalIn, int motorRpm) {
 
     // fast off: a quick lift holds the gear rather than upshifting
     if (prevAvg > 0.45f && pedal < 0.1f && prevAvg - pedal > 0.35f) hold_ = FAST_OFF_HOLD_SEC;
+    // any lift: the revs mustn't drop to the next gear just as the pedal comes up -- it follows the
+    // car down in the gear it's in (slowing keeps it from shifting up after that)
+    if (kmh > 5.f && pedal < 0.08f && prevAvg - pedal > 0.04f) hold_ = std::max(hold_, LIFT_HOLD_SEC);
 
     const bool braking = pedal < 0.04f && accel_ < -BRAKE_DECEL;
     const int g = gear_;

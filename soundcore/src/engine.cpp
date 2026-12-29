@@ -257,7 +257,10 @@ void Engine::render(const Inputs& inRaw, float* l, float* r, int frames) {
 
     LayeredVoice& v = sound_ == Sound::PATCH ? *patch_ : *voices_[(int)sound_];
     v.volume = vol;
-    lastSt_ = st; lastPedal_ = in.hasPedal ? clamp01(pedal * response_.loadScale) : st.throttle; lastAccel_ = in.accel; lastMotor_ = (float)std::abs(in.motorRpm);
+    lastPedal_ = in.hasPedal ? clamp01(pedal * response_.loadScale) : st.throttle;
+    response_.coast(dt, pedal, kmh, st.shifting, driving, mix_.coast, st.load, lastPedal_);
+    st.overrun *= 1.f - 0.6f * response_.coasting;
+    lastSt_ = st; lastAccel_ = in.accel; lastMotor_ = (float)std::abs(in.motorRpm);
     lastRev_ = in.reversing; lastYaw_ = in.yawRate;
     haveLast_ = true;
     v.set(st, lastPedal_, lastAccel_, lastMotor_, lastRev_, lastYaw_);

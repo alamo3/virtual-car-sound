@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
             else if (cmd == "gearshifts") engine.setGearshifts(arg == "1" || arg == "on" || arg == "true");
             else if (cmd == "mix") {
                 DriveMix mix{};
-                if (arg == "off") mix = {0,0,0,0,0,0,0};
+                if (arg == "off") mix = {0,0,0,0,0,0,0,0};
                 else {
                     std::istringstream values(arg);
                     bool valid = true;

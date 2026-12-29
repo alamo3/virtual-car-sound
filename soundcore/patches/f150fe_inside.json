@@ -1,0 +1,1210 @@
+{
+ "name": "Ford F-150 FE from inside",
+ "idle": 357,
+ "redline": 10600,
+ "engine": false,
+ "gears": false,
+ "trim": 14.7611,
+ "clip": 1.3,
+ "highpass": 25,
+ "controls": [
+  {
+   "id": "setRpm",
+   "type": "value",
+   "value": {
+    "src": "rpm",
+    "scale": 2.0
+   },
+   "comment": "the revs the recordings are played at: the car's times its RPMScalar"
+  },
+  {
+   "id": "on",
+   "type": "value",
+   "value": {
+    "src": "load",
+    "curve": [
+     [
+      0.03,
+      0
+     ],
+     [
+      0.1,
+      1
+     ]
+    ],
+    "smooth": 0.03
+   }
+  },
+  {
+   "id": "onGain",
+   "type": "value",
+   "value": "on"
+  },
+  {
+   "id": "offGain",
+   "type": "value",
+   "value": {
+    "sub": [
+     1,
+     "on"
+    ]
+   }
+  },
+  {
+   "id": "exhRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 67.0
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 1"
+  },
+  {
+   "id": "engRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 67.0
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 1"
+  },
+  {
+   "id": "intRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 67.0
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 1"
+  },
+  {
+   "id": "inlRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "inrRpm",
+   "type": "value",
+   "value": {
+    "src": "kmh",
+    "scale": 16.75
+   },
+   "comment": "the motor's revs (67 rpm per km/h) times the set's factor 0.25"
+  },
+  {
+   "id": "lift",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "rumble"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0,
+        0.0
+       ],
+       [
+        10,
+        0.0
+       ],
+       [
+        30,
+        0.9
+       ],
+       [
+        60,
+        4.5
+       ],
+       [
+        100,
+        9.4
+       ],
+       [
+        140,
+        13.1
+       ]
+      ],
+      "smooth": 0.08
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.1,
+        1.0
+       ],
+       [
+        0.55,
+        1
+       ]
+      ],
+      "smooth": 0.15
+     }
+    ]
+   },
+   "comment": "dB: how far the recordings' own rumble is lifted; less on a light throttle, so a cruise doesn't drone"
+  },
+  {
+   "id": "shut",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "body"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.14,
+        1
+       ],
+       [
+        0.4,
+        0.55
+       ],
+       [
+        1,
+        0.15
+       ]
+      ],
+      "smooth": 0.12
+     }
+    ]
+   },
+   "comment": "how much the body keeps out: less the harder the engine works"
+  },
+  {
+   "id": "opening",
+   "type": "value",
+   "value": {
+    "mul": [
+     {
+      "src": "open"
+     },
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.14,
+        -2
+       ],
+       [
+        0.3,
+        3
+       ],
+       [
+        0.5,
+        6.5
+       ],
+       [
+        1,
+        10
+       ]
+      ],
+      "smooth": 0.12
+     }
+    ]
+   },
+   "comment": "dB: the top coming up as the engine works"
+  }
+ ],
+ "nodes": [
+  {
+   "id": "exhOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_2039.wav",
+     "rpm": 2041.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_4932.wav",
+     "rpm": 4934.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_7808.wav",
+     "rpm": 7813.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_10701.wav",
+     "rpm": 10702.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_13618.wav",
+     "rpm": 13630.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_16295.wav",
+     "rpm": 16313.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_18742.wav",
+     "rpm": 18745.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/on_21143.wav",
+     "rpm": 21163.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.8,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "exhOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_2038.wav",
+     "rpm": 2038.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_4941.wav",
+     "rpm": 4940.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_7862.wav",
+     "rpm": 7864.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_10892.wav",
+     "rpm": 10888.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_14281.wav",
+     "rpm": 14276.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_17595.wav",
+     "rpm": 17594.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/exh/off_20760.wav",
+     "rpm": 20784.1
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "exhLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.8,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "exhRpm"
+  },
+  {
+   "id": "engOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_2039.wav",
+     "rpm": 2041.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_4932.wav",
+     "rpm": 4934.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_7808.wav",
+     "rpm": 7813.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_10701.wav",
+     "rpm": 10702.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_13618.wav",
+     "rpm": 13630.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_16295.wav",
+     "rpm": 16313.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_18742.wav",
+     "rpm": 18745.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/on_21143.wav",
+     "rpm": 21163.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.9,
+        1.684
+       ],
+       [
+        12.0,
+        1.275
+       ],
+       [
+        74.5,
+        1.037
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "engOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_714.wav",
+     "rpm": 715.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_2038.wav",
+     "rpm": 2038.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_4941.wav",
+     "rpm": 4940.8
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_7862.wav",
+     "rpm": 7864.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_10892.wav",
+     "rpm": 10888.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_14281.wav",
+     "rpm": 14276.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_17595.wav",
+     "rpm": 17594.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/eng/off_20760.wav",
+     "rpm": 20784.1
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0.0,
+        0.708
+       ],
+       [
+        1.0,
+        1.0
+       ]
+      ]
+     },
+     {
+      "src": "engLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.9,
+        1.684
+       ],
+       [
+        12.0,
+        1.275
+       ],
+       [
+        74.5,
+        1.037
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "engRpm"
+  },
+  {
+   "id": "intOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_2039.wav",
+     "rpm": 2041.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_4932.wav",
+     "rpm": 4934.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_7808.wav",
+     "rpm": 7813.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_10701.wav",
+     "rpm": 10702.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_13618.wav",
+     "rpm": 13630.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_16295.wav",
+     "rpm": 16313.2
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_18742.wav",
+     "rpm": 18745.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/int/on_21143.wav",
+     "rpm": 21163.6
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "load",
+      "curve": [
+       [
+        0,
+        0.35
+       ],
+       [
+        0.3,
+        0.75
+       ],
+       [
+        1,
+        1
+       ]
+      ]
+     },
+     {
+      "src": "intLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        2.8,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "intRpm"
+  },
+  {
+   "id": "inlOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inlOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inl/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inlLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inlRpm"
+  },
+  {
+   "id": "inrOn",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_1503.wav",
+     "rpm": 1503.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_1875.wav",
+     "rpm": 1875.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_2323.wav",
+     "rpm": 2324.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_2924.wav",
+     "rpm": 2925.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_3442.wav",
+     "rpm": 3441.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_3863.wav",
+     "rpm": 3866.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_4258.wav",
+     "rpm": 4257.7
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_4590.wav",
+     "rpm": 4593.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_5859.wav",
+     "rpm": 5862.4
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/on_7004.wav",
+     "rpm": 7008.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "onGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "inrOff",
+   "type": "loops",
+   "mode": "tape",
+   "sync": true,
+   "loops": [
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_939.wav",
+     "rpm": 939.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_1476.wav",
+     "rpm": 1476.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_1953.wav",
+     "rpm": 1953.5
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_2277.wav",
+     "rpm": 2279.3
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_2753.wav",
+     "rpm": 2755.1
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_3401.wav",
+     "rpm": 3401.6
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_3887.wav",
+     "rpm": 3888.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_4503.wav",
+     "rpm": 4500.0
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_5960.wav",
+     "rpm": 5955.9
+    },
+    {
+     "file": "../../sounds/extracted/fh6_game/f150fe/inr/off_7661.wav",
+     "rpm": 7664.8
+    }
+   ],
+   "life": 0,
+   "blend": 1.0,
+   "gain": {
+    "mul": [
+     "offGain",
+     {
+      "src": "inrLevel"
+     },
+     {
+      "src": "kmh",
+      "curve": [
+       [
+        0.0,
+        0.0
+       ],
+       [
+        3.6,
+        0.614
+       ],
+       [
+        25.7,
+        1.0
+       ],
+       [
+        200.0,
+        1.0
+       ]
+      ]
+     }
+    ]
+   },
+   "rpm": "inrRpm"
+  },
+  {
+   "id": "body1",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": [
+    "exhOn",
+    "exhOff",
+    "engOn",
+    "engOff"
+   ],
+   "freq": 450,
+   "q": 0.6,
+   "gain": {
+    "mul": [
+     "shut",
+     -9
+    ]
+   },
+   "comment": "what the car's body keeps out: more, the higher it is"
+  },
+  {
+   "id": "body2",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "body1",
+   "freq": 1800,
+   "q": 0.6,
+   "gain": {
+    "mul": [
+     "shut",
+     -10
+    ]
+   }
+  },
+  {
+   "id": "cabinTop",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": [
+    "intOn"
+   ],
+   "freq": 2500,
+   "q": 0.6,
+   "gain": {
+    "mul": [
+     "shut",
+     -6
+    ]
+   },
+   "comment": "the cabin recordings: inside already, only their whine eased"
+  },
+  {
+   "id": "low",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": [
+    "body2",
+    "cabinTop"
+   ],
+   "freq": 95,
+   "q": 0.8,
+   "gain": "lift"
+  },
+  {
+   "id": "lowDeep",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": "low",
+   "freq": 50,
+   "q": 0.8,
+   "gain": {
+    "mul": [
+     "lift",
+     0.457
+    ]
+   },
+   "comment": "the part that's felt"
+  },
+  {
+   "id": "lowFloor",
+   "type": "filter",
+   "mode": "highpass",
+   "in": "lowDeep",
+   "freq": 30,
+   "comment": "what the speakers can't play"
+  },
+  {
+   "id": "lowOpen",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "lowFloor",
+   "freq": 550,
+   "q": 0.6,
+   "gain": "opening"
+  },
+  {
+   "id": "lowL",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": [
+    "inlOn",
+    "inlOff"
+   ],
+   "freq": 95,
+   "q": 0.8,
+   "gain": "lift"
+  },
+  {
+   "id": "lowLDeep",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": "lowL",
+   "freq": 50,
+   "q": 0.8,
+   "gain": {
+    "mul": [
+     "lift",
+     0.457
+    ]
+   },
+   "comment": "the part that's felt"
+  },
+  {
+   "id": "lowLFloor",
+   "type": "filter",
+   "mode": "highpass",
+   "in": "lowLDeep",
+   "freq": 30,
+   "comment": "what the speakers can't play"
+  },
+  {
+   "id": "lowLOpen",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "lowLFloor",
+   "freq": 550,
+   "q": 0.6,
+   "gain": "opening"
+  },
+  {
+   "id": "lowR",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": [
+    "inrOn",
+    "inrOff"
+   ],
+   "freq": 95,
+   "q": 0.8,
+   "gain": "lift"
+  },
+  {
+   "id": "lowRDeep",
+   "type": "filter",
+   "mode": "lowshelf",
+   "in": "lowR",
+   "freq": 50,
+   "q": 0.8,
+   "gain": {
+    "mul": [
+     "lift",
+     0.457
+    ]
+   },
+   "comment": "the part that's felt"
+  },
+  {
+   "id": "lowRFloor",
+   "type": "filter",
+   "mode": "highpass",
+   "in": "lowRDeep",
+   "freq": 30,
+   "comment": "what the speakers can't play"
+  },
+  {
+   "id": "lowROpen",
+   "type": "filter",
+   "mode": "highshelf",
+   "in": "lowRFloor",
+   "freq": 550,
+   "q": 0.6,
+   "gain": "opening"
+  },
+  {
+   "id": "engine",
+   "type": "output",
+   "in": [
+    "lowOpen"
+   ]
+  },
+  {
+   "id": "cabinL",
+   "type": "output",
+   "in": [
+    "lowLOpen"
+   ],
+   "pan": -1
+  },
+  {
+   "id": "cabinR",
+   "type": "output",
+   "in": [
+    "lowROpen"
+   ],
+   "pan": 1
+  }
+ ],
+ "knobs": {
+  "exhLevel": {
+   "value": 0.355,
+   "min": 0,
+   "max": 2
+  },
+  "engLevel": {
+   "value": 0.355,
+   "min": 0,
+   "max": 2
+  },
+  "intLevel": {
+   "value": 0.063,
+   "min": 0,
+   "max": 2
+  },
+  "inlLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "inrLevel": {
+   "value": 0.251,
+   "min": 0,
+   "max": 2
+  },
+  "rumble": {
+   "value": 1,
+   "min": 0,
+   "max": 1.5
+  },
+  "open": {
+   "value": 1,
+   "min": 0,
+   "max": 1.5
+  },
+  "body": {
+   "value": 1,
+   "min": 0,
+   "max": 1.5
+  }
+ }
+}

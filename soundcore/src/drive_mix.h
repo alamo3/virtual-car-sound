@@ -12,12 +12,16 @@ namespace sc {
 struct DriveMix {
     float load = 0.8f, pedal = 0.65f, cabin = 0.6f, cruise = 1.f;
     float regen = 0.85f, level = 1.f, detail = 0.45f;
+    // off the pedal the sound stays itself, softer, as on a very light throttle (0: it goes to
+    // whatever it has for that, often another recording). Not a control of its own: on with the rest.
+    float coast = 1.f;
 };
 
 class DriveResponse {
 public:
     float loadScale = 1, attack = 0, release = 0, recovery = 0, ease = 0;
     float impact = 0;
+    float coasting = 0;         // 0..1: rolling off the pedal
 
     void step(float dt, float pedal, float kmh, float accel, float amps, float age,
               bool driving, bool cruising, const DriveMix& mix,
@@ -82,11 +86,26 @@ public:
             impact = 0.55f;
         }
     }
+
+    // The load and pedal the voice hears: they fall gently after a lift, and while the car rolls
+    // no further than COAST_LOAD. The gearbox has already read the real pedal; a shift's torque cut stays.
+    void coast(float dt, float pedal, float kmh, float shifting, bool driving, float amount, float& load, float& voicePedal) {
+        const float rolling = driving ? smoothstep((kmh - 4.f) / 10.f) : 0.f;
+        glide(coasting, amount * rolling * (1.f - smoothstep(pedal / 0.08f)), dt, 0.25f);
+        const float floor = COAST_LOAD * rolling;
+        if (voicePedal >= held_) held_ = voicePedal;
+        else glide(held_, std::max(floor, voicePedal), dt, 0.18f);
+        if (!driving) held_ = voicePedal;
+        load = std::max(load, amount * held_ * (1.f - shifting));
+        voicePedal = std::max(voicePedal, amount * held_);
+    }
+    static constexpr float COAST_LOAD = 0.14f;
+
 private:
     static void glide(float& x, float target, float dt, float tau) {
         x += (target - x) * (1.f - std::exp(-dt / tau));
     }
-    float lag_ = 0;
+    float lag_ = 0, held_ = 0;
     bool rolling_ = false, loaded_ = false, initialized_ = false;
 };
 
@@ -110,9 +129,9 @@ public:
         wet_ += (mix.cabin - wet_) * follow;
         float ease = response.ease * mix.cruise;
         float target = std::pow(10.f, (mix.level * trimDb - 3.5f * ease
-                                     + 1.3f * response.attack - 0.7f * response.release) / 20.f);
+                                     + 1.3f * response.attack - 0.7f * response.release - 3.f * response.coasting) / 20.f);
         float next = gain_ + (target - gain_) * (1.f - std::exp(-dt / (response.attack > 0 ? 0.012f : 0.065f)));
-        float brightness = 2.6f * response.attack - 1.5f * response.release - 4.5f * ease;
+        float brightness = 2.6f * response.attack - 1.5f * response.release - 4.5f * ease - 2.f * response.coasting;
         for (auto& f : presence_) f.highShelf(720.f, 0.71f, brightness, sr_);
         for (auto& f : top_) f.highShelf(4100.f, 0.71f, -1.6f * wet_, sr_);
         if (response.impact > 0 && age_ > 0.25f) {

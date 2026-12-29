@@ -919,7 +919,7 @@ static void realismControls() {
     CHECK(heavy.impact == 0, "no repeated settling impulses");
 
     Engine a(48000), b(48000);
-    a.setDriveMix({0,0,0,0,0,0,0});
+    a.setDriveMix({0,0,0,0,0,0,0,0});
     Inputs in;
     in.speedMs = 16; in.pedal = .42f; in.batteryAmps = 200; in.batteryAge = .25f;
     float l[256], r[256], x[256], y[256];
